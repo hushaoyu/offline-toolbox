@@ -1,24 +1,35 @@
 /* 小工具集 Service Worker
- * 导航请求：网络优先，离线回退缓存
- * 静态资源：缓存优先，后台写入
- * 新增工具无需改本文件（运行时自动缓存）
+ * 壳：预缓存，导航网络优先、离线回退
+ * 工具：按需缓存到 toolbox-tool-<id>，卸载时整体删除
  */
-const VERSION = 'v1';
-const CACHE = 'toolbox-' + VERSION;
+const VERSION = 'v3';
+const SHELL_CACHE = 'toolbox-shell-' + VERSION;
+const TOOL_PREFIX = 'toolbox-tool-';
+const FACE_NOTE_ID = 'face-note';
+const FACE_NOTE_CACHE = TOOL_PREFIX + FACE_NOTE_ID + '-v4';
 
 const PRECACHE = [
   './',
   './index.html',
+  './registry.json',
   './manifest.webmanifest',
-  './markdown-onenote/',
-  './markdown-onenote/index.html',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
 
+function toolCacheName(id) {
+  return id === FACE_NOTE_ID ? FACE_NOTE_CACHE : TOOL_PREFIX + id + '-' + VERSION;
+}
+
+/* 从请求路径中解析工具 id：/tools/<id>/... */
+function toolIdFromUrl(url) {
+  const match = new URL(url).pathname.match(/\/tools\/([^/]+)\//);
+  return match ? match[1] : null;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE)
+    caches.open(SHELL_CACHE)
       .then((cache) => cache.addAll(PRECACHE))
       .then(() => self.skipWaiting())
   );
@@ -29,11 +40,49 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((key) => key.startsWith('toolbox-') && key !== CACHE)
+          .filter((key) => (
+            (key.startsWith('toolbox-shell-') && key !== SHELL_CACHE) ||
+            (/^toolbox-tool-face-note-v\d+$/.test(key) && key !== FACE_NOTE_CACHE)
+          ))
           .map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  const reply = (payload) => {
+    if (event.ports && event.ports[0]) event.ports[0].postMessage(payload);
+  };
+
+  if (data.type === 'CACHE_TOOL' && data.id) {
+    event.waitUntil(
+      caches.open(toolCacheName(data.id)).then((cache) => {
+        const assets = data.assets || [];
+        const options = data.id === FACE_NOTE_ID ? { cache: 'reload' } : undefined;
+        return Promise.all(assets.map((url) => fetch(url, options).then((response) => {
+          if (response.ok) return cache.put(url, response);
+          return null;
+        })));
+      }).then(() => reply({ ok: true })).catch((error) => reply({ ok: false, error: String(error) }))
+    );
+    return;
+  }
+
+  if (data.type === 'CLEAR_TOOL' && data.id) {
+    event.waitUntil(
+      caches.keys()
+        .then((keys) => Promise.all(
+          keys
+            .filter((key) => data.id === FACE_NOTE_ID
+              ? /^toolbox-tool-face-note-v\d+$/.test(key)
+              : key.startsWith(TOOL_PREFIX + data.id + '-'))
+            .map((key) => caches.delete(key))
+        ))
+        .then(() => reply({ ok: true }))
+    );
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -43,23 +92,31 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  const toolId = toolIdFromUrl(request.url);
+  const cacheName = toolId ? toolCacheName(toolId) : SHELL_CACHE;
+  const isFaceNote = toolId === FACE_NOTE_ID;
+  // face-note 的同名入口已更新，不从旧 Cache Storage 或 HTTP 缓存读取。
+  const matchRequest = () => caches.match(request, isFaceNote ? { cacheName } : undefined);
+  const fetchRequest = () => fetch(request, isFaceNote ? { cache: 'reload' } : undefined);
+
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetchRequest()
         .then((response) => {
           const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy));
+          caches.open(cacheName).then((cache) => cache.put(request, copy));
           return response;
         })
-        .catch(() => caches.match(request).then((hit) => hit || caches.match('./index.html')))
+        .catch(() => matchRequest().then((hit) => hit || caches.match('./index.html')))
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then((hit) => hit || fetch(request).then((response) => {
+    matchRequest().then((hit) => hit || fetchRequest().then((response) => {
+      if (!response.ok) return response;
       const copy = response.clone();
-      caches.open(CACHE).then((cache) => cache.put(request, copy));
+      caches.open(cacheName).then((cache) => cache.put(request, copy));
       return response;
     }))
   );

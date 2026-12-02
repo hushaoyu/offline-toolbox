@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="manifest" href="../manifest.webmanifest">
+<link rel="manifest" href="../../manifest.webmanifest">
 <meta name="theme-color" content="#252526">
-<link rel="icon" href="../icons/icon-192.png" type="image/png">
+<link rel="icon" href="../../icons/icon-192.png" type="image/png">
 <title>Markdown → OneNote 免费转换工具</title>
 <style>
   * { box-sizing: border-box; }
@@ -69,7 +69,7 @@
 </head>
 <body>
 <header>
-  <a class="back" href="../index.html">← 工具集</a>
+  <a class="back" href="../../index.html" target="_top">← 工具集</a>
   <h1>Markdown → OneNote</h1>
   <span class="hint">左侧粘贴 Markdown → 点“复制富文本” → 到 OneNote 按 Ctrl+V</span>
   <button id="copyBtn">复制富文本</button>
@@ -229,6 +229,36 @@ const sum = (a, b) => a + b;
     setTimeout(function () { if (status.textContent === msg) status.textContent = ''; }, 3500);
   }
 
+  // 只转换复制用的代码块，让 OneNote 能保留底色、缩进和空行。
+  function buildClipboardHtml() {
+    var clone = preview.cloneNode(true);
+    Array.prototype.forEach.call(clone.querySelectorAll('pre > code'), function (code) {
+      var pre = code.parentNode;
+      var table = document.createElement('table');
+      table.setAttribute('style', 'border-collapse:collapse;margin:10px 0;width:100%;');
+      var cell = table.createTBody().insertRow().insertCell();
+      cell.setAttribute('bgcolor', '#f4f4f4');
+      cell.setAttribute('style', 'background-color:#f4f4f4;border:1px solid #e2e2e2;padding:12px 14px;font-family:Consolas,"Courier New",monospace;font-size:12.5px;line-height:1.55;color:#24292e;');
+
+      // Marked 会附加一个行尾换行；仅移除这一个，保留实际空行。
+      var lines = code.textContent.replace(/\n$/, '').split('\n');
+      lines.forEach(function (line, index) {
+        if (index > 0) cell.appendChild(document.createElement('br'));
+        var expanded = line.replace(/\t/g, '    ');
+        var text = expanded.replace(/ +/g, function (spaces, offset) {
+          if (offset === 0 || offset + spaces.length === expanded.length) {
+            return spaces.replace(/ /g, '\u00a0');
+          }
+          // 保留普通空格作为换行机会，不把整行变成不可断开的文本。
+          return spaces.replace(/ (?= )/g, '\u00a0');
+        });
+        cell.appendChild(document.createTextNode(text || '\u00a0'));
+      });
+      pre.parentNode.replaceChild(table, pre);
+    });
+    return '<div style="font-family:\'Segoe UI\',\'Microsoft YaHei\',sans-serif;font-size:14px;line-height:1.7;color:#1a1a1a;">' + clone.innerHTML + '</div>';
+  }
+
   function legacyCopy(html, plain) {
     var holder = document.createElement('div');
     holder.contentEditable = 'true';
@@ -252,7 +282,7 @@ const sum = (a, b) => a + b;
   }
 
   document.getElementById('copyBtn').addEventListener('click', function () {
-    var html = '<div style="font-family:\'Segoe UI\',\'Microsoft YaHei\',sans-serif;font-size:14px;line-height:1.7;color:#1a1a1a;">' + preview.innerHTML + '</div>';
+    var html = buildClipboardHtml();
     var plain = src.value;
     if (navigator.clipboard && window.ClipboardItem) {
       try {
@@ -274,7 +304,7 @@ const sum = (a, b) => a + b;
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('../sw.js');
+    navigator.serviceWorker.register('../../sw.js');
   });
 }
 </script>

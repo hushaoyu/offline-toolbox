@@ -1,19 +1,32 @@
 # 小工具集 · Toolbox
 
-纯前端、离线可用的效率工具集合。所有工具都是单页静态应用，不依赖后端，不发起网络请求，内容只留在浏览器里。
+纯前端、按需加载、离线可用的工具集合。所有工具都是静态页面，不依赖后端，不发起网络请求，内容只留在浏览器里。
 
-## 工具列表
+## 架构
 
-| 工具 | 说明 |
-| --- | --- |
-| [Markdown → OneNote](./markdown-onenote/) | 粘贴 Markdown，一键复制富文本，粘进 OneNote 保留标题、列表、代码块、表格样式 |
+```
+.
+├── index.html              # 壳：工具清单、安装状态、iframe 容器
+├── registry.json           # 工具注册表（推荐列表）
+├── manifest.webmanifest    # PWA 清单
+├── sw.js                   # Service Worker
+├── icons/
+└── tools/
+    ├── markdown-onenote/   # 46 KB
+    └── face-note/          # 约 2.3 MB（Vue 3 + Vite 构建产物）
+```
 
-## 技术说明
+- **壳**只预缓存自身（约 20 KB），不包含任何工具
+- **工具**放在 `tools/<id>/`，点击时才加载，安装后写入 `toolbox-tool-<id>` 缓存
+- **卸载**会删除对应的工具缓存，不影响其它工具
+- 工具通过 `iframe` 挂载，样式和脚本完全隔离，因此可以混用不同技术栈
 
-- 原生 HTML / CSS / JavaScript，无构建步骤，克隆即可用
-- `marked` 已内联，页面零外部依赖
-- PWA：`manifest.webmanifest` + `sw.js`，支持安装到桌面与离线访问
-- 分栏可拖动调整宽度，聚焦分隔条后可用 `←` / `→` 微调
+## 当前工具
+
+| 工具 | 体积 | 说明 |
+| --- | --- | --- |
+| Markdown → OneNote | 46 KB | 粘贴 Markdown，一键复制富文本，粘进 OneNote 保留标题、列表、代码块、表格 |
+| 面试知识库 | 约 2.3 MB | 前端面试知识点查阅：15+ 领域、全文搜索、收藏夹 |
 
 ## 本地预览
 
@@ -21,41 +34,47 @@
 python -m http.server 8765
 ```
 
-打开 http://localhost:8765 。
-
-不要直接双击 `index.html`：`file://` 下 Service Worker 不会注册，页面本身仍可正常使用，但没有离线缓存和安装能力。
+打开 http://localhost:8765 。不要直接双击 `index.html`：`registry.json` 需要经 HTTP 读取，`file://` 下 Service Worker 也不会注册。
 
 ## 部署到 GitHub Pages
 
 1. 推送到 GitHub 仓库
-2. 仓库 Settings → Pages → Source 选 `Deploy from a branch`
-3. 分支选 `main`，目录选 `/ (root)`，保存
+2. Settings → Pages → Source 选 `Deploy from a branch`
+3. 分支 `main`，目录 `/ (root)`
 4. 访问 `https://<用户名>.github.io/<仓库名>/`
 
-`manifest` 与 `sw.js` 使用相对路径，放在仓库子路径下也能正常工作，无需改配置。
+清单、图标、SW 全部使用相对路径，放在仓库子路径下无需改配置。
 
 ## 新增工具
 
-1. 新建目录，例如 `my-tool/index.html`，按单页应用的方式实现
-2. 在根目录 [index.html](./index.html) 的 `TOOLS` 数组里加一条记录
-3. 可选：把新页面路径加入 [sw.js](./sw.js) 的 `PRECACHE`，并递增 `VERSION`，让它首次访问时就能离线
+1. 新建目录 `tools/<id>/index.html`，独立实现，不需要引入壳的代码
+2. 在 [registry.json](./registry.json) 的 `tools` 数组加一条：
 
-Service Worker 对静态资源采用运行时缓存，所以即使不改 `sw.js`，新工具在访问过一次后也会自动离线可用。
+```json
+{
+  "id": "my-tool",
+  "name": "工具名",
+  "desc": "一句话说明",
+  "icon": "MT",
+  "entry": "./tools/my-tool/index.html",
+  "version": "1.0.0",
+  "size": "约 80 KB",
+  "tags": ["标签"],
+  "recommended": true,
+  "assets": ["./tools/my-tool/index.html"]
+}
+```
+
+3. `assets` 填安装时需要缓存的资源。只有一个入口文件时写入口即可；有独立 JS/CSS 的构建产物，把文件列表都列上，安装后才能立即离线。没列出的资源会在首次访问时由 SW 运行时缓存。
+
+工具内部如果想返回首页，用 `<a href="../../index.html" target="_top">`，避免在 iframe 里套壳。
 
 ## 更新与缓存
 
-改了任何页面后，把 [sw.js](./sw.js) 里的 `VERSION` 递增（如 `v1` → `v2`）。否则老用户可能继续看到缓存中的旧页面。
+- 改了壳：递增 [sw.js](./sw.js) 里的 `VERSION`（`v2` → `v3`）
+- 改了工具：递增 `registry.json` 里该工具的 `version`，首页会出现「更新」按钮
+- 工具自带的 Service Worker（如 face-note）保留不动，它只作用于自己的子路径，和根 SW 不冲突
 
-## 目录结构
+## 体积说明
 
-```
-.
-├── index.html                 # 工具集首页
-├── manifest.webmanifest       # PWA 清单
-├── sw.js                      # Service Worker（导航网络优先 / 资源缓存优先）
-├── icons/
-│   ├── icon-192.png
-│   └── icon-512.png
-└── markdown-onenote/
-    └── index.html             # Markdown → OneNote
-```
+首次访问只下载壳（约 20 KB）。Markdown 工具 46 KB、面试知识库 2.3 MB 都在点开或安装时才下载，因此 PWA 首次安装体积不会随工具数量增长。

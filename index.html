@@ -16,7 +16,7 @@
     display: flex; flex-direction: column; min-height: 100vh;
   }
   header {
-    padding: 26px 24px 18px; border-bottom: 1px solid #3c3c3c;
+    padding: 22px 24px 16px; border-bottom: 1px solid #3c3c3c;
     display: flex; align-items: center; gap: 12px;
   }
   header .logo {
@@ -27,90 +27,334 @@
   header h1 { font-size: 17px; margin: 0; font-weight: 600; color: #eaeaea; }
   header p { margin: 2px 0 0; font-size: 12px; color: #858585; }
 
-  main { flex: 1 1 auto; padding: 28px 24px 40px; width: 100%; max-width: 1120px; margin: 0 auto; }
+  main { flex: 1 1 auto; padding: 24px 24px 40px; width: 100%; max-width: 1120px; margin: 0 auto; }
+  .block + .block { margin-top: 30px; }
+  .block-title {
+    font-size: 12px; font-weight: 600; color: #9d9d9d; letter-spacing: .08em;
+    text-transform: uppercase; margin: 0 0 12px;
+  }
+  .block-title span { color: #6f6f6f; font-weight: 400; letter-spacing: 0; }
   .grid {
-    display: grid; gap: 16px;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
   }
   .card {
-    display: block; padding: 18px; border-radius: 10px; text-decoration: none;
-    background: #252526; border: 1px solid #3c3c3c; color: inherit;
+    display: flex; flex-direction: column; padding: 16px; border-radius: 10px;
+    background: #252526; border: 1px solid #3c3c3c; cursor: pointer;
     transition: border-color .15s, transform .15s, background .15s;
   }
   .card:hover { border-color: #0e639c; background: #2a2a2c; transform: translateY(-2px); }
   .card .badge {
-    width: 38px; height: 38px; border-radius: 8px; margin-bottom: 12px;
+    width: 34px; height: 34px; border-radius: 8px; margin-bottom: 10px;
     display: grid; place-items: center; font-size: 12px; font-weight: 700;
     letter-spacing: .04em; color: #fff; background: linear-gradient(135deg, #0e639c, #1177bb);
   }
-  .card h2 { font-size: 15px; margin: 0 0 6px; color: #eaeaea; font-weight: 600; }
-  .card p { font-size: 12.5px; line-height: 1.6; margin: 0; color: #9d9d9d; }
-  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .card h2 { font-size: 14.5px; margin: 0 0 5px; color: #eaeaea; font-weight: 600; }
+  .card .desc { font-size: 12.5px; line-height: 1.55; margin: 0; color: #9d9d9d; flex: 1 1 auto; }
+  .meta { font-size: 11px; color: #6f6f6f; margin-top: 10px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .tags span {
     font-size: 11px; color: #8fbcdb; background: rgba(14,99,156,.18);
-    border: 1px solid rgba(14,99,156,.45); border-radius: 999px; padding: 2px 9px;
+    border: 1px solid rgba(14,99,156,.45); border-radius: 999px; padding: 1px 8px;
   }
-  .card.placeholder {
-    border-style: dashed; background: transparent; cursor: default;
-    display: grid; place-content: center; text-align: center; min-height: 170px;
+  .actions { display: flex; gap: 8px; margin-top: 12px; }
+  button {
+    font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 5px;
+    border: 1px solid transparent; cursor: pointer; transition: background .15s, border-color .15s;
   }
-  .card.placeholder:hover { transform: none; border-color: #3c3c3c; background: transparent; }
+  .primary { background: #0e639c; color: #fff; }
+  .primary:hover { background: #1177bb; }
+  .ghost { background: transparent; color: #c9c9c9; border-color: #4a4a4a; }
+  .ghost:hover { background: #333; border-color: #5a5a5a; }
+  .empty { font-size: 12.5px; color: #7d7d7d; margin: 4px 0 0; }
+  .empty[hidden] { display: none; }
 
   footer {
     padding: 12px 24px; font-size: 11px; color: #808080;
     background: #252526; border-top: 1px solid #3c3c3c;
   }
+
+  /* 工具视图 */
+  #toolView { position: fixed; inset: 0; display: none; flex-direction: column; background: #1e1e1e; }
+  body[data-view="tool"] #toolView { display: flex; }
+  body[data-view="tool"] #homeHeader,
+  body[data-view="tool"] #homeView,
+  body[data-view="tool"] #homeFooter { display: none; }
+  .toolbar {
+    height: 42px; flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+    padding: 0 12px; background: #252526; border-bottom: 1px solid #3c3c3c;
+  }
+  .toolbar strong { font-size: 13px; color: #eaeaea; font-weight: 600; }
+  .toolbar .hint { font-size: 11px; color: #7d7d7d; }
+  .toolbar .spacer { flex: 1 1 auto; }
+  #toolFrame { flex: 1 1 auto; border: 0; width: 100%; background: #fff; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 12px);
+    background: #333; color: #eaeaea; font-size: 12.5px; padding: 9px 16px;
+    border-radius: 6px; border: 1px solid #4a4a4a; opacity: 0;
+    pointer-events: none; transition: opacity .18s, transform .18s; z-index: 10;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
 </style>
 </head>
-<body>
-<header>
+<body data-view="home">
+<header id="homeHeader">
   <div class="logo">T</div>
   <div>
     <h1>小工具集</h1>
-    <p>纯前端 · 离线可用 · 数据不出浏览器</p>
+    <p>纯前端 · 按需加载 · 离线可用</p>
   </div>
 </header>
-<main>
-  <div class="grid" id="grid"></div>
+
+<main id="homeView">
+  <section class="block">
+    <h2 class="block-title">已安装 <span id="installedCount"></span></h2>
+    <div class="grid" id="installedGrid"></div>
+    <p class="empty" id="installedEmpty">还没有安装工具，从下面的推荐里挑一个。</p>
+  </section>
+  <section class="block">
+    <h2 class="block-title">推荐</h2>
+    <div class="grid" id="recommendGrid"></div>
+    <p class="empty" id="loadError" hidden></p>
+  </section>
 </main>
-<footer>所有工具均为单页静态应用，不发起网络请求，不上传任何内容。</footer>
+
+<section id="toolView">
+  <div class="toolbar">
+    <button id="backBtn" class="ghost">← 返回工具首页</button>
+    <strong id="toolTitle"></strong>
+    <span class="spacer"></span>
+    <span class="hint" id="toolHint"></span>
+  </div>
+
+</section>
+
+<footer id="homeFooter">工具按需下载，已安装的会缓存到本地，断网也能打开。</footer>
+<div id="toast" class="toast"></div>
 
 <script>
-  // 新增工具：把工具目录放到仓库根目录（例如 foo/index.html），
-  // 然后在下面数组里加一条记录即可，首页与离线缓存都会自动生效。
-  var TOOLS = [
-    {
-      name: 'Markdown → OneNote',
-      desc: '粘贴 Markdown，一键复制富文本，直接粘进 OneNote 保留标题、列表、代码块样式。',
-      href: './markdown-onenote/',
-      icon: 'MD',
-      tags: ['Markdown', 'OneNote', '剪贴板']
+  var STORE_KEY = 'toolbox.installed.v1';
+  var registry = [];
+  var installed = readInstalled();
+
+  var installedGrid = document.getElementById('installedGrid');
+  var recommendGrid = document.getElementById('recommendGrid');
+  var installedEmpty = document.getElementById('installedEmpty');
+  var installedCount = document.getElementById('installedCount');
+  var loadError = document.getElementById('loadError');
+  var toolView = document.getElementById('toolView');
+  var frame = null;
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+
+  function readInstalled() {
+    try {
+      return JSON.parse(localStorage.getItem(STORE_KEY)) || [];
+    } catch (e) {
+      return [];
     }
-  ];
-
-  var grid = document.getElementById('grid');
-  TOOLS.forEach(function (tool) {
-    var a = document.createElement('a');
-    a.className = 'card';
-    a.href = tool.href;
-    a.innerHTML =
-      '<div class="badge">' + tool.icon + '</div>' +
-      '<h2></h2><p></p><div class="tags"></div>';
-    a.querySelector('h2').textContent = tool.name;
-    a.querySelector('p').textContent = tool.desc;
-    var tags = a.querySelector('.tags');
-    tool.tags.forEach(function (t) {
-      var s = document.createElement('span');
-      s.textContent = t;
-      tags.appendChild(s);
+  }
+  function saveInstalled() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(installed)); } catch (e) {}
+  }
+  function findTool(id) {
+    for (var i = 0; i < registry.length; i++) {
+      if (registry[i].id === id) return registry[i];
+    }
+    return null;
+  }
+  function isInstalled(tool) {
+    return installed.some(function (item) { return item.id === tool.id; });
+  }
+  function needsUpdate(tool) {
+    return installed.some(function (item) {
+      return item.id === tool.id && item.version !== tool.version;
     });
-    grid.appendChild(a);
-  });
+  }
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+  }
 
-  var ph = document.createElement('div');
-  ph.className = 'card placeholder';
-  ph.innerHTML = '<p>更多工具，陆续加入</p>';
-  grid.appendChild(ph);
+  function swRequest(message) {
+    return new Promise(function (resolve) {
+      if (!('serviceWorker' in navigator)) { resolve({ ok: false }); return; }
+      navigator.serviceWorker.ready.then(function (reg) {
+        if (!reg.active) { resolve({ ok: false }); return; }
+        var channel = new MessageChannel();
+        var timer = setTimeout(function () { resolve({ ok: false }); }, 6000);
+        channel.port1.onmessage = function (event) {
+          clearTimeout(timer);
+          resolve(event.data || { ok: false });
+        };
+        reg.active.postMessage(message, [channel.port2]);
+      }).catch(function () { resolve({ ok: false }); });
+    });
+  }
+
+  function installTool(tool) {
+    toast('正在缓存 ' + tool.name + ' …');
+    var assets = tool.assets && tool.assets.length ? tool.assets : [tool.entry];
+    swRequest({ type: 'CACHE_TOOL', id: tool.id, assets: assets }).then(function (result) {
+      installed = installed.filter(function (item) { return item.id !== tool.id; });
+      installed.push({ id: tool.id, version: tool.version });
+      saveInstalled();
+      render();
+      toast(result.ok ? '已安装，可离线使用' : '已标记安装，缓存未完成');
+    });
+  }
+
+  function uninstallTool(tool) {
+    installed = installed.filter(function (item) { return item.id !== tool.id; });
+    saveInstalled();
+    render();
+    swRequest({ type: 'CLEAR_TOOL', id: tool.id });
+    toast('已卸载：' + tool.name);
+  }
+
+  function makeCard(tool) {
+    var card = document.createElement('article');
+    card.className = 'card';
+    card.addEventListener('click', function (event) {
+      if (event.target.closest('button')) return;
+      location.hash = '#/tool/' + tool.id;
+    });
+
+    var badge = document.createElement('div');
+    badge.className = 'badge';
+    badge.textContent = tool.icon;
+
+    var title = document.createElement('h2');
+    title.textContent = tool.name;
+
+    var desc = document.createElement('p');
+    desc.className = 'desc';
+    desc.textContent = tool.desc;
+
+    var meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = tool.size + ' · v' + tool.version;
+
+    var tags = document.createElement('div');
+    tags.className = 'tags';
+    (tool.tags || []).forEach(function (tag) {
+      var span = document.createElement('span');
+      span.textContent = tag;
+      tags.appendChild(span);
+    });
+
+    var actions = document.createElement('div');
+    actions.className = 'actions';
+
+    var openBtn = document.createElement('button');
+    openBtn.className = 'primary';
+    openBtn.textContent = '打开';
+    openBtn.addEventListener('click', function () { location.hash = '#/tool/' + tool.id; });
+    actions.appendChild(openBtn);
+
+    if (isInstalled(tool)) {
+      if (needsUpdate(tool)) {
+        var updateBtn = document.createElement('button');
+        updateBtn.className = 'ghost';
+        updateBtn.textContent = '更新';
+        updateBtn.addEventListener('click', function () { installTool(tool); });
+        actions.appendChild(updateBtn);
+      }
+      var removeBtn = document.createElement('button');
+      removeBtn.className = 'ghost';
+      removeBtn.textContent = '卸载';
+      removeBtn.addEventListener('click', function () { uninstallTool(tool); });
+      actions.appendChild(removeBtn);
+    } else {
+      var installBtn = document.createElement('button');
+      installBtn.className = 'primary';
+      installBtn.textContent = '安装';
+      installBtn.addEventListener('click', function () { installTool(tool); });
+      actions.appendChild(installBtn);
+
+    }
+
+    card.appendChild(badge);
+    card.appendChild(title);
+    card.appendChild(desc);
+    card.appendChild(meta);
+    card.appendChild(tags);
+    card.appendChild(actions);
+    return card;
+  }
+
+  function render() {
+    var owned = installed
+      .map(function (item) { return findTool(item.id); })
+      .filter(Boolean);
+    installedGrid.replaceChildren.apply(installedGrid, owned.map(makeCard));
+    installedEmpty.hidden = owned.length > 0;
+    installedCount.textContent = owned.length ? '（' + owned.length + '）' : '';
+
+    var rest = registry.filter(function (tool) {
+      return !installed.some(function (item) { return item.id === tool.id; });
+    });
+    recommendGrid.replaceChildren.apply(recommendGrid, rest.map(makeCard));
+    loadError.hidden = true;
+  }
+
+  function openTool(id) {
+    var tool = findTool(id);
+    if (!tool) { location.hash = ''; return; }
+    document.getElementById('toolTitle').textContent = tool.name;
+    document.getElementById('toolHint').textContent =
+      isInstalled(tool) ? '已安装 · 离线可用' : '未安装 · 需联网';
+    var url = tool.entry + (tool.entry.indexOf('?') > -1 ? '&' : '?') + 'embed=1';
+    if (!frame) {
+      frame = document.createElement('iframe');
+      frame.id = 'toolFrame';
+      frame.title = tool.name;
+      frame.src = url;
+      toolView.appendChild(frame);
+    } else if (frame.getAttribute('src') !== url) {
+      frame.title = tool.name;
+      frame.src = url;
+    }
+    document.body.dataset.view = 'tool';
+  }
+
+  function closeTool() {
+    document.body.dataset.view = 'home';
+    if (frame) {
+      frame.remove();
+      frame = null;
+    }
+  }
+
+  function route() {
+    var match = location.hash.match(/^#\/tool\/([\w-]+)$/);
+    if (match) openTool(match[1]);
+    else closeTool();
+  }
+
+  document.getElementById('backBtn').addEventListener('click', function () {
+    history.replaceState(null, '', location.pathname + location.search);
+    closeTool();
+  });
+  window.addEventListener('hashchange', route);
+
+  fetch('./registry.json', { cache: 'no-cache' })
+    .then(function (response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.json();
+    })
+    .then(function (data) {
+      registry = data.tools || [];
+      render();
+      route();
+    })
+    .catch(function (error) {
+      loadError.hidden = false;
+      loadError.textContent = '工具清单加载失败（' + error.message + '）。请通过本地服务器或线上地址打开。';
+    });
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
