@@ -4,77 +4,16 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f1115" />
     <title>面试知识库</title>
     <script type="module" crossorigin src="./assets/index-BSc7Vl2z.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-CMbwrY10.css">
     <style>
-      /* 与工具集外壳统一的主题覆盖：不改构建产物内部逻辑 */
-      :root {
-        --tb-bg: #0f1115;
-        --tb-surface: #171a21;
-        --tb-surface-2: #1c2029;
-        --tb-border: #2a2f3a;
-        --tb-text: #e6e9ef;
-        --tb-muted: #8b93a1;
-        --tb-faint: #626b7a;
-        --tb-accent: #4ec9b0;
-        --tb-accent-soft: rgba(78, 201, 176, 0.12);
-        --tb-accent-line: rgba(78, 201, 176, 0.42);
-        --tb-sans: "SF Pro Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-        --tb-display: "Bahnschrift", "DIN Alternate", "SF Pro Display", "Segoe UI", sans-serif;
-      }
-
-      html { background: var(--tb-bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-      body { font-family: var(--tb-sans) !important; background: var(--tb-bg) !important; }
-
-      #app [class*="min-h-screen"][class*="bg-[#1a1a2e]"] { background: var(--tb-bg) !important; }
-      #app header[class*="bg-[#16213e]"],
-      #app aside[class*="bg-[#16213e]"] { background: #12151b !important; }
-      #app [class*="bg-[#16213e]"][class*="rounded-xl"] { background: var(--tb-surface) !important; }
-      #app [class*="bg-[#2a2a3e]"] { background: var(--tb-surface-2) !important; }
-      #app [class*="bg-[#0f3460]"] { background: var(--tb-accent-soft) !important; color: var(--tb-accent) !important; }
-      #app [class*="bg-[#e94560]"] { background: var(--tb-accent) !important; color: #08231e !important; }
-      #app [class*="border-[#2a2a3e]"] { border-color: var(--tb-border) !important; }
-      #app [class*="hover:border-[#0f3460]"]:hover { border-color: var(--tb-accent-line) !important; }
-      #app [class*="bg-gradient-to-br"] {
-        background: var(--tb-accent-soft) !important;
-        border: 1px solid var(--tb-accent-line);
-      }
-      #app [class*="text-white"] { color: var(--tb-text) !important; }
-      #app [class*="text-gray-300"],
-      #app [class*="text-gray-400"] { color: var(--tb-muted) !important; }
-      #app [class*="text-gray-500"] { color: var(--tb-faint) !important; }
-      #app [class*="text-[#e94560]"],
-      #app [class*="hover:text-[#e94560]"]:hover { color: var(--tb-accent) !important; }
-      #app [class*="font-bold"],
-      #app [class*="font-semibold"] { font-family: var(--tb-display); }
-
-      /* 详情页沿用同一套强调色，避免正文区域跳回红/蓝/黄主题 */
-      #app [class*="border-[#30363d]"] { border-color: var(--tb-border) !important; }
-      #app [class*="bg-[#1c2128]"],
-      #app [class*="bg-[#21262d]"] { background: var(--tb-surface-2) !important; }
-      #app [class*="bg-yellow-"],
-      #app [class*="bg-green-"],
-      #app [class*="bg-red-"] {
-        background: var(--tb-accent-soft) !important;
-        border-color: var(--tb-accent-line) !important;
-      }
-      #app [class*="text-yellow-"],
-      #app [class*="text-green-"],
-      #app [class*="text-red-"],
-      #app a { color: var(--tb-accent) !important; }
-      #app blockquote { border-left-color: var(--tb-accent) !important; color: var(--tb-muted) !important; }
-      #app h1, #app h2, #app h3 { border-left-color: var(--tb-accent) !important; }
-      #app h2::before { background: var(--tb-accent) !important; }
-      #app [class*="bg-gradient-to-r"] { background: var(--tb-accent-soft) !important; }
-      #app input:focus { border-color: var(--tb-accent) !important; }
       .tb-embed #app header [class*="w-px"] { display: none !important; }
 
       #app button:focus-visible,
       #app input:focus-visible,
       #app [class*="cursor-pointer"]:focus-visible {
-        outline: 2px solid var(--tb-accent) !important;
+        outline: 2px solid #e94560 !important;
         outline-offset: 2px;
       }
 
@@ -87,8 +26,8 @@
         }
         .tb-mobile-tools {
           display: block; padding: 10px 12px 8px;
-          border-top: 1px solid var(--tb-border);
-          background: #12151b;
+          border-top: 1px solid #2a2a3e;
+          background: #16213e;
         }
         .tb-mobile-tools .tb-search-wrap,
         .tb-mobile-tools .max-w-xl {
@@ -97,7 +36,7 @@
         }
         .tb-mobile-tools input {
           width: 100%; min-height: 40px; padding-top: 9px; padding-bottom: 9px;
-          border-color: var(--tb-border) !important;
+          border-color: #2a2a3e !important;
         }
         .tb-mobile-tools .tb-filters {
           display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
@@ -108,12 +47,12 @@
         .tb-mobile-tools .tb-filters button {
           flex: 0 0 auto; min-height: 36px; padding: 6px 14px;
           border-radius: 6px; font-size: 12px;
-          border: 1px solid var(--tb-border);
+          border: 1px solid #2a2a3e;
         }
         .tb-mobile-tools .tb-filters button.tb-active {
-          background: var(--tb-accent-soft) !important;
-          color: var(--tb-accent) !important;
-          border-color: var(--tb-accent-line) !important;
+          background: #0f3460 !important;
+          color: #ffffff !important;
+          border-color: #0f3460 !important;
         }
 
         #app [class*="grid-cols-1"][class*="gap-4"] { gap: 12px !important; }
@@ -266,8 +205,7 @@
           }
           Array.prototype.slice.call(filterBox.children).forEach(function (btn, i) {
             var original = originals[i];
-            var active = original.className.indexOf('bg-[#0f3460]') > -1 ||
-              getComputedStyle(original).color === 'rgb(78, 201, 176)';
+            var active = original.className.indexOf('bg-[#0f3460]') > -1;
             btn.classList.toggle('tb-active', active);
             btn.setAttribute('aria-pressed', active ? 'true' : 'false');
           });
