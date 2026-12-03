@@ -2,18 +2,25 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>小工具集</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#252526">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="工具集">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
 <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
 <style>
   * { box-sizing: border-box; }
   html, body { min-height: 100%; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     margin: 0; background: #1e1e1e; color: #d4d4d4;
     font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
-    display: flex; flex-direction: column; min-height: 100vh;
+    display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
+    -webkit-tap-highlight-color: transparent;
   }
   header {
     padding: 22px 24px 16px; border-bottom: 1px solid #3c3c3c;
@@ -61,6 +68,7 @@
   button {
     font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 5px;
     border: 1px solid transparent; cursor: pointer; transition: background .15s, border-color .15s;
+    touch-action: manipulation;
   }
   .primary { background: #0e639c; color: #fff; }
   .primary:hover { background: #1177bb; }
@@ -75,7 +83,10 @@
   }
 
   /* 工具视图 */
-  #toolView { position: fixed; inset: 0; display: none; flex-direction: column; background: #1e1e1e; }
+  #toolView {
+    position: fixed; inset: 0; height: 100vh; height: 100dvh;
+    display: none; flex-direction: column; background: #1e1e1e;
+  }
   body[data-view="tool"] #toolView { display: flex; }
   body[data-view="tool"] #homeHeader,
   body[data-view="tool"] #homeView,
@@ -96,6 +107,56 @@
     pointer-events: none; transition: opacity .18s, transform .18s; z-index: 10;
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- 移动端 ---------- */
+  @media (max-width: 640px) {
+    header {
+      padding: 14px 16px 12px;
+      padding-top: max(14px, env(safe-area-inset-top));
+      gap: 10px;
+    }
+    header .logo { width: 30px; height: 30px; font-size: 15px; }
+    header h1 { font-size: 16px; }
+
+    main {
+      padding: 18px 14px 32px;
+      padding-left: max(14px, env(safe-area-inset-left));
+      padding-right: max(14px, env(safe-area-inset-right));
+    }
+    .block + .block { margin-top: 24px; }
+    .grid { grid-template-columns: 1fr; gap: 12px; }
+    .card { padding: 15px; }
+    /* 触屏没有真正的 hover，避免点完保持高亮 */
+    .card:hover { transform: none; background: #252526; border-color: #3c3c3c; }
+    .card:active { background: #2a2a2c; border-color: #0e639c; }
+
+    .actions { gap: 10px; margin-top: 14px; }
+    .actions button { flex: 1 1 0; min-height: 40px; font-size: 13px; }
+
+    .toolbar {
+      height: auto; min-height: 48px; gap: 8px; padding: 0 10px;
+      padding-top: env(safe-area-inset-top);
+      padding-left: max(10px, env(safe-area-inset-left));
+      padding-right: max(10px, env(safe-area-inset-right));
+    }
+    .toolbar .hint { display: none; }
+    .toolbar strong {
+      min-width: 0; font-size: 13px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    #backBtn { flex: 0 0 auto; min-height: 38px; padding: 8px 10px; font-size: 12px; }
+
+    footer {
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+      padding-left: max(16px, env(safe-area-inset-left));
+      padding-right: max(16px, env(safe-area-inset-right));
+    }
+    .toast {
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+  }
 </style>
 </head>
 <body data-view="home">

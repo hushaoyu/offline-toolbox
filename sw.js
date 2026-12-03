@@ -2,7 +2,7 @@
  * 壳：预缓存，导航网络优先、离线回退
  * 工具：按需缓存到 toolbox-tool-<id>，卸载时整体删除
  */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
 const FACE_NOTE_ID = 'face-note';

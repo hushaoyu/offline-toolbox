@@ -30,11 +30,15 @@
 
 ## 本地预览
 
+在本目录启动静态服务器：
+
 ```bash
 python -m http.server 8765
 ```
 
-打开 http://localhost:8765 。不要直接双击 `index.html`：`registry.json` 需要经 HTTP 读取，`file://` 下 Service Worker 也不会注册。
+打开 http://localhost:8765 。如果 8765 被占用，换个端口即可，例如 `python -m http.server 8791`，然后访问 http://localhost:8791 。
+
+不要直接双击 `index.html`：`registry.json` 需要经 HTTP 读取，`file://` 下 Service Worker 也不会注册。`localhost` 属于安全源，Service Worker 可正常注册，安装和离线缓存都能验证。
 
 ## 部署到 GitHub Pages
 
