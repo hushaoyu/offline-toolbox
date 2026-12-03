@@ -1,14 +1,280 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1115" />
     <title>面试知识库</title>
     <script type="module" crossorigin src="./assets/index-BSc7Vl2z.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-CMbwrY10.css">
-</head>
+    <style>
+      /* 与工具集外壳统一的主题覆盖：不改构建产物内部逻辑 */
+      :root {
+        --tb-bg: #0f1115;
+        --tb-surface: #171a21;
+        --tb-surface-2: #1c2029;
+        --tb-border: #2a2f3a;
+        --tb-text: #e6e9ef;
+        --tb-muted: #8b93a1;
+        --tb-faint: #626b7a;
+        --tb-accent: #4ec9b0;
+        --tb-accent-soft: rgba(78, 201, 176, 0.12);
+        --tb-accent-line: rgba(78, 201, 176, 0.42);
+        --tb-sans: "SF Pro Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+        --tb-display: "Bahnschrift", "DIN Alternate", "SF Pro Display", "Segoe UI", sans-serif;
+      }
+
+      html { background: var(--tb-bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+      body { font-family: var(--tb-sans) !important; background: var(--tb-bg) !important; }
+
+      #app [class*="min-h-screen"][class*="bg-[#1a1a2e]"] { background: var(--tb-bg) !important; }
+      #app header[class*="bg-[#16213e]"],
+      #app aside[class*="bg-[#16213e]"] { background: #12151b !important; }
+      #app [class*="bg-[#16213e]"][class*="rounded-xl"] { background: var(--tb-surface) !important; }
+      #app [class*="bg-[#2a2a3e]"] { background: var(--tb-surface-2) !important; }
+      #app [class*="bg-[#0f3460]"] { background: var(--tb-accent-soft) !important; color: var(--tb-accent) !important; }
+      #app [class*="bg-[#e94560]"] { background: var(--tb-accent) !important; color: #08231e !important; }
+      #app [class*="border-[#2a2a3e]"] { border-color: var(--tb-border) !important; }
+      #app [class*="hover:border-[#0f3460]"]:hover { border-color: var(--tb-accent-line) !important; }
+      #app [class*="bg-gradient-to-br"] {
+        background: var(--tb-accent-soft) !important;
+        border: 1px solid var(--tb-accent-line);
+      }
+      #app [class*="text-white"] { color: var(--tb-text) !important; }
+      #app [class*="text-gray-300"],
+      #app [class*="text-gray-400"] { color: var(--tb-muted) !important; }
+      #app [class*="text-gray-500"] { color: var(--tb-faint) !important; }
+      #app [class*="text-[#e94560]"],
+      #app [class*="hover:text-[#e94560]"]:hover { color: var(--tb-accent) !important; }
+      #app [class*="font-bold"],
+      #app [class*="font-semibold"] { font-family: var(--tb-display); }
+
+      /* 详情页沿用同一套强调色，避免正文区域跳回红/蓝/黄主题 */
+      #app [class*="border-[#30363d]"] { border-color: var(--tb-border) !important; }
+      #app [class*="bg-[#1c2128]"],
+      #app [class*="bg-[#21262d]"] { background: var(--tb-surface-2) !important; }
+      #app [class*="bg-yellow-"],
+      #app [class*="bg-green-"],
+      #app [class*="bg-red-"] {
+        background: var(--tb-accent-soft) !important;
+        border-color: var(--tb-accent-line) !important;
+      }
+      #app [class*="text-yellow-"],
+      #app [class*="text-green-"],
+      #app [class*="text-red-"],
+      #app a { color: var(--tb-accent) !important; }
+      #app blockquote { border-left-color: var(--tb-accent) !important; color: var(--tb-muted) !important; }
+      #app h1, #app h2, #app h3 { border-left-color: var(--tb-accent) !important; }
+      #app h2::before { background: var(--tb-accent) !important; }
+      #app [class*="bg-gradient-to-r"] { background: var(--tb-accent-soft) !important; }
+      #app input:focus { border-color: var(--tb-accent) !important; }
+      .tb-embed #app header [class*="w-px"] { display: none !important; }
+
+      #app button:focus-visible,
+      #app input:focus-visible,
+      #app [class*="cursor-pointer"]:focus-visible {
+        outline: 2px solid var(--tb-accent) !important;
+        outline-offset: 2px;
+      }
+
+      /* 移动端：搜索与难度筛选前置，常驻首屏 */
+      .tb-mobile-tools { display: none; }
+      @media (max-width: 767px) {
+        #app header[class*="bg-[#16213e]"] {
+          position: sticky; top: 0; z-index: 50;
+          padding-top: env(safe-area-inset-top);
+        }
+        .tb-mobile-tools {
+          display: block; padding: 10px 12px 8px;
+          border-top: 1px solid var(--tb-border);
+          background: #12151b;
+        }
+        .tb-mobile-tools .tb-search-wrap,
+        .tb-mobile-tools .max-w-xl {
+          max-width: none !important; margin: 0 !important; flex: none !important;
+          margin-bottom: 9px !important;
+        }
+        .tb-mobile-tools input {
+          width: 100%; min-height: 40px; padding-top: 9px; padding-bottom: 9px;
+          border-color: var(--tb-border) !important;
+        }
+        .tb-mobile-tools .tb-filters {
+          display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+          -webkit-mask-image: linear-gradient(to right, #000 92%, transparent);
+          mask-image: linear-gradient(to right, #000 92%, transparent);
+        }
+        .tb-mobile-tools .tb-filters::-webkit-scrollbar { display: none; }
+        .tb-mobile-tools .tb-filters button {
+          flex: 0 0 auto; min-height: 36px; padding: 6px 14px;
+          border-radius: 6px; font-size: 12px;
+          border: 1px solid var(--tb-border);
+        }
+        .tb-mobile-tools .tb-filters button.tb-active {
+          background: var(--tb-accent-soft) !important;
+          color: var(--tb-accent) !important;
+          border-color: var(--tb-accent-line) !important;
+        }
+
+        #app [class*="grid-cols-1"][class*="gap-4"] { gap: 12px !important; }
+        #app [class*="rounded-xl"][class*="p-5"][class*="cursor-pointer"] { padding: 14px !important; }
+        #app [class*="rounded-xl"][class*="p-5"][class*="cursor-pointer"] h3 { font-size: 16px; }
+        #app [class*="rounded-xl"][class*="p-5"][class*="cursor-pointer"] [class*="mb-3"] { margin-bottom: 10px !important; }
+        #app main [class*="overflow-x-auto"] {
+          -webkit-mask-image: linear-gradient(to right, #000 92%, transparent);
+          mask-image: linear-gradient(to right, #000 92%, transparent);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+      }
+    </style>
+  </head>
   <body>
     <div id="app"></div>
+    <script>
+      (function () {
+        function start() {
+          if (new URLSearchParams(location.search).has('embed')) {
+            document.documentElement.classList.add('tb-embed');
+          }
+          apply();
+          var app = document.getElementById('app');
+          if (!app) return;
+          var timer = null;
+          new MutationObserver(function () {
+            clearTimeout(timer);
+            timer = setTimeout(apply, 80);
+          }).observe(app, { childList: true, subtree: true });
+        }
+
+        function apply() {
+          var app = document.getElementById('app');
+          if (!app) return;
+
+          // 内嵌模式下壳页面已经提供返回，隐藏工具自身的重复返回。
+          if (document.documentElement.classList.contains('tb-embed')) {
+            app.querySelectorAll('button, a').forEach(function (el) {
+              if (el.textContent.trim() === '返回') el.style.display = 'none';
+            });
+          }
+
+          // 图标按钮补可访问名称。
+          app.querySelectorAll('button').forEach(function (btn) {
+            if (btn.getAttribute('aria-label')) return;
+            var icon = btn.querySelector('svg');
+            var label = '';
+            if (icon && icon.classList.contains('lucide-heart-icon')) label = '收藏';
+            else if (icon && icon.classList.contains('lucide-menu-icon')) label = '打开菜单';
+            else if (icon && icon.classList.contains('lucide-share-2-icon')) label = '分享';
+            else if (btn.textContent.trim() === '返回') label = '返回';
+            if (label) btn.setAttribute('aria-label', label);
+          });
+
+          // 卡片改为可键盘操作。
+          app.querySelectorAll('[class*="cursor-pointer"]').forEach(function (card) {
+            if (card.dataset.tbCard === '1' || !card.querySelector('h3')) return;
+            card.dataset.tbCard = '1';
+            card.setAttribute('tabindex', '0');
+            card.setAttribute('role', 'button');
+            var heading = card.querySelector('h3');
+            if (heading) card.setAttribute('aria-label', '打开：' + heading.textContent.trim());
+            card.addEventListener('keydown', function (event) {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                card.click();
+              }
+            });
+          });
+
+          applyMobileTools();
+        }
+
+        function applyMobileTools() {
+          var existing = document.querySelector('.tb-mobile-tools');
+          if (window.innerWidth > 767) {
+            if (existing) existing.remove();
+            return;
+          }
+
+          var header = document.querySelector('#app header');
+          var inner = header && header.querySelector('.max-w-7xl');
+          var originalSearch = header && header.querySelector('.max-w-xl input');
+          var allowed = ['全部', '简单', '中等', '高'];
+          var originals = Array.prototype.slice.call(document.querySelectorAll('#app aside button'))
+            .filter(function (btn) { return allowed.indexOf(btn.textContent.trim()) > -1; });
+          if (!inner || !originalSearch || !originals.length) return;
+
+          var tools = existing;
+          if (!tools) {
+            tools = document.createElement('div');
+            tools.className = 'tb-mobile-tools';
+            inner.appendChild(tools);
+          }
+
+          // 克隆搜索框并把输入转发给原节点，避免移动 DOM 破坏 Vue 的更新。
+          if (!tools.querySelector('.tb-search-wrap')) {
+            var searchWrap = originalSearch.closest('.max-w-xl').cloneNode(true);
+            searchWrap.classList.remove('hidden', 'md:flex');
+            searchWrap.classList.add('tb-search-wrap');
+            var cloneInput = searchWrap.querySelector('input');
+            if (cloneInput) {
+              cloneInput.value = originalSearch.value;
+              cloneInput.setAttribute('aria-label', '搜索面试题或答案');
+              var forward = function () {
+                originalSearch.value = cloneInput.value;
+                originalSearch.dispatchEvent(new Event('input', { bubbles: true }));
+              };
+              cloneInput.addEventListener('input', forward);
+              cloneInput.addEventListener('compositionend', forward);
+              cloneInput.addEventListener('keydown', function (event) {
+                originalSearch.dispatchEvent(new KeyboardEvent('keydown', {
+                  key: event.key,
+                  code: event.code,
+                  bubbles: true
+                }));
+              });
+              originalSearch.addEventListener('input', function () {
+                if (cloneInput.value !== originalSearch.value) cloneInput.value = originalSearch.value;
+              });
+            }
+            tools.appendChild(searchWrap);
+          }
+
+          var filterBox = tools.querySelector('.tb-filters');
+          if (!filterBox) {
+            filterBox = document.createElement('div');
+            filterBox.className = 'tb-filters';
+            tools.appendChild(filterBox);
+          }
+          var texts = originals.map(function (btn) { return btn.textContent.trim(); });
+          var current = Array.prototype.slice.call(filterBox.children);
+          if (current.length !== texts.length || current.some(function (btn, i) {
+            return btn.dataset.tbFilter !== texts[i];
+          })) {
+            filterBox.textContent = '';
+            originals.forEach(function (original, i) {
+              var btn = document.createElement('button');
+              btn.type = 'button';
+              btn.dataset.tbFilter = texts[i];
+              btn.textContent = texts[i];
+              btn.className = original.className;
+              btn.addEventListener('click', function () { original.click(); });
+              filterBox.appendChild(btn);
+            });
+          }
+          Array.prototype.slice.call(filterBox.children).forEach(function (btn, i) {
+            var original = originals[i];
+            var active = original.className.indexOf('bg-[#0f3460]') > -1 ||
+              getComputedStyle(original).color === 'rgb(78, 201, 176)';
+            btn.classList.toggle('tb-active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+        }
+
+        window.addEventListener('load', start);
+      })();
+    </script>
   </body>
 </html>

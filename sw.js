@@ -2,11 +2,11 @@
  * 壳：预缓存，导航网络优先、离线回退
  * 工具：按需缓存到 toolbox-tool-<id>，卸载时整体删除
  */
-const VERSION = 'v4';
+const VERSION = 'v7';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
 const FACE_NOTE_ID = 'face-note';
-const FACE_NOTE_CACHE = TOOL_PREFIX + FACE_NOTE_ID + '-v4';
+const FACE_NOTE_CACHE = TOOL_PREFIX + FACE_NOTE_ID + '-v7';
 
 const PRECACHE = [
   './',
@@ -96,7 +96,14 @@ self.addEventListener('fetch', (event) => {
   const cacheName = toolId ? toolCacheName(toolId) : SHELL_CACHE;
   const isFaceNote = toolId === FACE_NOTE_ID;
   // face-note 的同名入口已更新，不从旧 Cache Storage 或 HTTP 缓存读取。
-  const matchRequest = () => caches.match(request, isFaceNote ? { cacheName } : undefined);
+  // 工具入口带版本 query 时，离线回退仍允许命中无 query 的已缓存入口。
+  const matchRequest = () => {
+    const options = isFaceNote ? { cacheName } : undefined;
+    return caches.match(request, options).then((hit) => {
+      if (hit || !toolId || !url.search) return hit;
+      return caches.match(url.origin + url.pathname, options);
+    });
+  };
   const fetchRequest = () => fetch(request, isFaceNote ? { cache: 'reload' } : undefined);
 
   if (request.mode === 'navigate') {
