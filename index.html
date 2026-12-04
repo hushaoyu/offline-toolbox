@@ -12,6 +12,22 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
+<script>
+  // 防闪烁：CSS 解析前根据本地偏好 / 系统偏好设定主题，并同步 theme-color。
+  (function () {
+    var THEME_KEY = 'toolbox.theme';
+    var theme = null;
+    try { theme = localStorage.getItem(THEME_KEY); } catch (e) {}
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+        ? 'light' : 'dark';
+    }
+    document.documentElement.dataset.theme = theme;
+    var color = theme === 'light' ? '#f3f5f8' : '#0f1115';
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', color);
+  })();
+</script>
 <style>
   :root {
     color-scheme: dark;
@@ -19,6 +35,14 @@
     --surface: #171a21;
     --surface-2: #1c2029;
     --elevated: #202530;
+    --panel: #12151b;
+    --topbar-bg: rgba(15, 17, 21, .72);
+    --footer-bg: rgba(15, 17, 21, .6);
+    --grid-line: rgba(255, 255, 255, .022);
+    --mask-bg: rgba(5, 7, 10, .6);
+    --card-shadow: 0 14px 34px rgba(0, 0, 0, .24);
+    --modal-shadow: 0 24px 60px rgba(0, 0, 0, .5);
+    --primary-text: #08231e;
     --border: #2a2f3a;
     --border-strong: #3a4150;
     --text: #e6e9ef;
@@ -31,6 +55,31 @@
     --display: "Bahnschrift", "DIN Alternate", "SF Pro Display", "Segoe UI", sans-serif;
     --sans: "SF Pro Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
     --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  }
+
+  /* 亮色主题：通过 html[data-theme=light] 切换 */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f5f8;
+    --surface: #ffffff;
+    --surface-2: #eef1f5;
+    --elevated: #ffffff;
+    --panel: #e8ecf1;
+    --topbar-bg: rgba(243, 245, 248, .82);
+    --footer-bg: rgba(243, 245, 248, .75);
+    --grid-line: rgba(15, 23, 42, .045);
+    --mask-bg: rgba(15, 23, 42, .35);
+    --card-shadow: 0 14px 30px rgba(15, 23, 42, .08);
+    --modal-shadow: 0 24px 60px rgba(15, 23, 42, .18);
+    --primary-text: #ffffff;
+    --border: #dce2ea;
+    --border-strong: #c4cdd9;
+    --text: #1d2530;
+    --muted: #5c6572;
+    --faint: #8b94a3;
+    --accent: #0d9488;
+    --accent-soft: rgba(13, 148, 136, 0.1);
+    --accent-line: rgba(13, 148, 136, 0.35);
   }
 
   * { box-sizing: border-box; }
@@ -52,7 +101,7 @@
   /* 左侧导航 */
   .sidebar {
     width: 224px; flex: 0 0 224px; display: flex; flex-direction: column;
-    padding: 24px 16px 18px; background: #12151b; border-right: 1px solid var(--border);
+    padding: 24px 16px 18px; background: var(--panel); border-right: 1px solid var(--border);
   }
   .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
   .brand-mark {
@@ -101,8 +150,8 @@
   .workspace::before {
     content: ""; position: absolute; inset: 0; pointer-events: none;
     background-image:
-      linear-gradient(to right, rgba(255,255,255,.022) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255,255,255,.022) 1px, transparent 1px);
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
     background-size: 36px 36px; mask-image: linear-gradient(to bottom, #000, transparent 70%);
   }
   .workspace > * { position: relative; }
@@ -110,7 +159,7 @@
   .topbar {
     display: flex; align-items: center; gap: 16px;
     padding: 22px 32px; border-bottom: 1px solid var(--border);
-    background: rgba(15, 17, 21, .72);
+    background: var(--topbar-bg);
   }
   .mobile-brand { display: none; }
   .title-wrap h1 {
@@ -147,7 +196,7 @@
   }
   .card:hover {
     border-color: var(--border-strong); background: var(--surface-2);
-    box-shadow: 0 14px 34px rgba(0,0,0,.24); transform: translateY(-2px);
+    box-shadow: var(--card-shadow); transform: translateY(-2px);
   }
   .card::before {
     content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 2px;
@@ -179,7 +228,7 @@
     font-size: 12px; cursor: pointer; touch-action: manipulation;
     transition: background .15s, border-color .15s, color .15s;
   }
-  .primary { background: var(--accent); border: 1px solid var(--accent); color: #08231e; font-weight: 600; }
+  .primary { background: var(--accent); border: 1px solid var(--accent); color: var(--primary-text); font-weight: 600; }
   .primary:hover { filter: brightness(1.08); }
   .ghost { background: transparent; border: 1px solid var(--border-strong); color: var(--muted); }
   .ghost:hover { background: var(--surface-2); border-color: var(--muted); color: var(--text); }
@@ -191,7 +240,7 @@
 
   footer {
     padding: 12px 32px; border-top: 1px solid var(--border);
-    background: rgba(15,17,21,.6); font: 10px var(--mono); color: var(--faint);
+    background: var(--footer-bg); font: 10px var(--mono); color: var(--faint);
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
   }
   footer #appVersion { color: var(--muted); white-space: nowrap; }
@@ -205,7 +254,7 @@
   body[data-view="tool"] .app-shell { display: none; }
   .toolbar {
     height: 52px; flex: 0 0 auto; display: flex; align-items: center; gap: 12px;
-    padding: 0 18px; background: #12151b; border-bottom: 1px solid var(--border);
+    padding: 0 18px; background: var(--panel); border-bottom: 1px solid var(--border);
   }
   .toolbar .back {
     display: inline-flex; align-items: center; gap: 7px; min-height: 34px;
@@ -239,13 +288,13 @@
   .modal-mask {
     position: fixed; inset: 0; display: none; z-index: 20;
     align-items: center; justify-content: center; padding: 20px;
-    background: rgba(5, 7, 10, .6); backdrop-filter: blur(3px);
+    background: var(--mask-bg); backdrop-filter: blur(3px);
   }
   .modal-mask.show { display: flex; }
   .modal {
     width: 100%; max-width: 340px; padding: 20px;
     background: var(--elevated); border: 1px solid var(--border-strong);
-    border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
+    border-radius: 14px; box-shadow: var(--modal-shadow);
   }
   .modal h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--text); }
   .modal p { margin: 0 0 16px; font-size: 12.5px; line-height: 1.7; color: var(--muted); }
@@ -257,7 +306,7 @@
   }
   .modal .later { background: transparent; border: 1px solid var(--border-strong); color: var(--muted); }
   .modal .later:hover { color: var(--text); border-color: var(--muted); }
-  .modal .now { background: var(--accent); border: 1px solid var(--accent); color: #08231e; font-weight: 600; }
+  .modal .now { background: var(--accent); border: 1px solid var(--accent); color: var(--primary-text); font-weight: 600; }
   .modal .now:hover { filter: brightness(1.08); }
 
   @media (max-width: 899px) {
@@ -355,6 +404,7 @@
         <p>选择工具，按需安装到本地</p>
       </div>
       <div class="topbar-meta">
+        <button type="button" class="ghost check-btn" id="themeToggleBtn" aria-label="切换亮色 / 暗色主题" title="切换主题">🌙</button>
         <button type="button" class="ghost check-btn" id="checkUpdateBtn">检查更新</button>
         <span id="toolTotal">0 TOOLS</span>
       </div>
@@ -648,6 +698,39 @@
   });
   window.addEventListener('hashchange', route);
 
+  // ===== 主题切换 =====
+  var THEME_KEY = 'toolbox.theme';
+  var themeToggleBtn = document.getElementById('themeToggleBtn');
+
+  function themeIcon() {
+    return document.documentElement.dataset.theme === 'light' ? '🌙' : '☀️';
+  }
+  function syncThemeButton() {
+    themeToggleBtn.textContent = themeIcon();
+  }
+  themeToggleBtn.addEventListener('click', function () {
+    var next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', next === 'light' ? '#f3f5f8' : '#0f1115');
+    syncThemeButton();
+  });
+  // 未手动选择过主题时，跟随系统偏好变化。
+  if (window.matchMedia) {
+    var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    var onSystemThemeChange = function (event) {
+      try { if (localStorage.getItem(THEME_KEY)) return; } catch (e) { return; }
+      document.documentElement.dataset.theme = event.matches ? 'dark' : 'light';
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', event.matches ? '#0f1115' : '#f3f5f8');
+      syncThemeButton();
+    };
+    if (darkQuery.addEventListener) darkQuery.addEventListener('change', onSystemThemeChange);
+    else if (darkQuery.addListener) darkQuery.addListener(onSystemThemeChange);
+  }
+  syncThemeButton();
+
   fetch('./registry.json', { cache: 'no-cache' })
     .then(function (response) {
       if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -847,7 +930,7 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js').then(function (reg) {
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
         swRegistration = reg;
         // 启动时若已有 waiting 的新版本（上次「稍后」遗留），提示用户。
         if (reg.waiting && navigator.serviceWorker.controller && !updateDismissed) {

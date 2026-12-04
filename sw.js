@@ -8,11 +8,11 @@
  *   - 缓存结构变更 / 不兼容升级  → v2.0.0（major +1）
  * 每次发布必须 bump VERSION，否则用户端不会提示更新。
  */
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.3.5';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
 const FACE_NOTE_ID = 'face-note';
-const FACE_NOTE_CACHE = TOOL_PREFIX + FACE_NOTE_ID + '-v7';
+const FACE_NOTE_CACHE = TOOL_PREFIX + FACE_NOTE_ID + '-v12';
 
 const PRECACHE = [
   './',
