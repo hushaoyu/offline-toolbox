@@ -1,8 +1,14 @@
 /* 小工具集 Service Worker
  * 壳：预缓存，导航网络优先、离线回退
  * 工具：按需缓存到 toolbox-tool-<id>，卸载时整体删除
+ *
+ * 版本规范（semver：v主.次.修）：
+ *   - 修复 bug / 调整文案        → v1.0.1（patch +1）
+ *   - 新增工具 / 新增功能        → v1.1.0（minor +1，patch 归零）
+ *   - 缓存结构变更 / 不兼容升级  → v2.0.0（major +1）
+ * 每次发布必须 bump VERSION，否则用户端不会提示更新。
  */
-const VERSION = 'v8';
+const VERSION = 'v1.1.0';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
 const FACE_NOTE_ID = 'face-note';
@@ -41,7 +47,7 @@ self.addEventListener('activate', (event) => {
         keys
           .filter((key) => (
             (key.startsWith('toolbox-shell-') && key !== SHELL_CACHE) ||
-            (/^toolbox-tool-face-note-v\d+$/.test(key) && key !== FACE_NOTE_CACHE)
+            (/^toolbox-tool-face-note-v[\d.]+$/.test(key) && key !== FACE_NOTE_CACHE)
           ))
           .map((key) => caches.delete(key))
       ))

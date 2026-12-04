@@ -192,7 +192,9 @@
   footer {
     padding: 12px 32px; border-top: 1px solid var(--border);
     background: rgba(15,17,21,.6); font: 10px var(--mono); color: var(--faint);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
   }
+  footer #appVersion { color: var(--muted); white-space: nowrap; }
 
   /* 工具视图 */
   #toolView {
@@ -377,7 +379,7 @@
       </section>
     </main>
 
-    <footer id="homeFooter">工具按需下载，已安装的会缓存到本地，断网也能打开。</footer>
+    <footer id="homeFooter"><span>工具按需下载，已安装的会缓存到本地，断网也能打开。</span><span id="appVersion"></span></footer>
   </div>
 </div>
 
@@ -726,8 +728,26 @@
   }
 
   function versionLabel(cacheVersion) {
-    // cache 版本形如 toolbox-shell-v8，展示为 v8。
+    // cache 版本形如 toolbox-shell-v1.1.0，展示为 v1.1.0。
     return cacheVersion ? cacheVersion.replace(/^toolbox-shell-/, '') : '';
+  }
+
+  // footer 显示当前实际运行的版本（读自活动 SW，与缓存一致）。
+  function renderAppVersion() {
+    var el = document.getElementById('appVersion');
+    if (!el) return;
+    activeVersion().then(function (version) {
+      if (version) el.textContent = 'APP ' + versionLabel(version);
+    });
+  }
+
+  // ready：首次访问时等待 SW 完成激活，之后 reg.active 才可用。
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.ready.then(function (reg) {
+      // 刷新后 ready 可能先于 register 回调解析，此处兜底赋值。
+      if (!swRegistration) swRegistration = reg;
+      renderAppVersion();
+    });
   }
 
   function showUpdateModal() {
