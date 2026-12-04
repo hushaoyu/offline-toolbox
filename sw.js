@@ -2,7 +2,7 @@
  * 壳：预缓存，导航网络优先、离线回退
  * 工具：按需缓存到 toolbox-tool-<id>，卸载时整体删除
  */
-const VERSION = 'v7';
+const VERSION = 'v8';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
 const FACE_NOTE_ID = 'face-note';
@@ -31,7 +31,6 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE)
       .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -55,6 +54,17 @@ self.addEventListener('message', (event) => {
   const reply = (payload) => {
     if (event.ports && event.ports[0]) event.ports[0].postMessage(payload);
   };
+
+  if (data.type === 'GET_VERSION') {
+    reply({ ok: true, version: VERSION });
+    return;
+  }
+
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    reply({ ok: true });
+    return;
+  }
 
   if (data.type === 'CACHE_TOOL' && data.id) {
     event.waitUntil(
@@ -97,14 +107,16 @@ self.addEventListener('fetch', (event) => {
   const isFaceNote = toolId === FACE_NOTE_ID;
   // face-note 的同名入口已更新，不从旧 Cache Storage 或 HTTP 缓存读取。
   // 工具入口带版本 query 时，离线回退仍允许命中无 query 的已缓存入口。
+  // registry.json 网络优先（在线时始终拿最新清单），失败或离线回退缓存。
+  const isRegistry = url.pathname.endsWith('/registry.json');
   const matchRequest = () => {
-    const options = isFaceNote ? { cacheName } : undefined;
+    const options = (isFaceNote || isRegistry) ? { cacheName } : undefined;
     return caches.match(request, options).then((hit) => {
       if (hit || !toolId || !url.search) return hit;
       return caches.match(url.origin + url.pathname, options);
     });
   };
-  const fetchRequest = () => fetch(request, isFaceNote ? { cache: 'reload' } : undefined);
+  const fetchRequest = () => fetch(request, (isFaceNote || isRegistry) ? { cache: 'reload' } : undefined);
 
   if (request.mode === 'navigate') {
     event.respondWith(
@@ -115,6 +127,20 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => matchRequest().then((hit) => hit || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  if (isRegistry) {
+    event.respondWith(
+      fetchRequest()
+        .then((response) => {
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const copy = response.clone();
+          caches.open(cacheName).then((cache) => cache.put(request, copy));
+          return response;
+        })
+        .catch(() => matchRequest())
     );
     return;
   }
