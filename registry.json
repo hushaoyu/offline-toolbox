@@ -19,7 +19,7 @@
       "desc": "前端面试知识点查阅：15+ 技术领域、全文搜索、收藏夹，覆盖 JS、CSS、网络、框架与构建。",
       "icon": "FN",
       "entry": "./tools/face-note/index.html",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "size": "约 2.3 MB",
       "tags": ["面试", "知识库", "Vue"],
       "recommended": true,

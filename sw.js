@@ -12,7 +12,7 @@ const VERSION = 'v1.3.6';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
 const FACE_NOTE_ID = 'face-note';
-const FACE_NOTE_CACHE = TOOL_PREFIX + FACE_NOTE_ID + '-v13';
+const FACE_NOTE_CACHE = TOOL_PREFIX + FACE_NOTE_ID + '-v14';
 
 const PRECACHE = [
   './',

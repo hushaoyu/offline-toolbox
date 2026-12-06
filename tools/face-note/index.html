@@ -154,6 +154,13 @@
       html[data-theme="light"] [class*="from-[#0f3460]"]:not([class*="from-[#0f3460]/"]),
       html[data-theme="light"] [class*="to-[#0f3460]"]:not([class*="to-[#0f3460]/"]) { background: #0d9488 !important; background-image: none !important; }
       html[data-theme="light"] .hljs { background: #0d1117 !important; }
+      /* 移动端工具条（克隆的搜索框 + 难度筛选）跟随亮色主题 */
+      html[data-theme="light"] .tb-mobile-tools { background: #ffffff !important; border-top-color: #dce2ea !important; }
+      html[data-theme="light"] .tb-mobile-tools input { background: #eef1f5 !important; border-color: #dce2ea !important; }
+      html[data-theme="light"] .tb-mobile-tools .tb-filters button { border-color: #dce2ea; }
+      html[data-theme="light"] .tb-mobile-tools .tb-filters button.tb-active {
+        background: #0d9488 !important; color: #ffffff !important; border-color: #0d9488 !important;
+      }
     </style>
     <script>
       // 主题同步：与工具集壳共用 toolbox.theme（同源 localStorage），storage 事件实时跟随壳切换。
