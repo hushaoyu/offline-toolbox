@@ -30,6 +30,8 @@ export function createUploader(server, options = {}) {
 
   let source = null;
   let fileKey = '';
+  // 换源版本号：用于丢弃换源前发起的过期指纹计算结果。
+  let sourceVersion = 0;
   let session = null;
   let state = UPLOAD_STATE.idle;
   let error = null;
@@ -133,6 +135,7 @@ export function createUploader(server, options = {}) {
     revokeUrl();
     source = next;
     fileKey = '';
+    sourceVersion += 1;
     session = null;
     error = null;
     paused = false;
@@ -147,8 +150,15 @@ export function createUploader(server, options = {}) {
   async function ensureFingerprint() {
     if (!source) throw new Error('请先选择文件');
     if (!fileKey) {
+      const version = sourceVersion;
+      const current = source;
       log('info', 'HASH 计算文件指纹…');
-      fileKey = await source.fingerprint();
+      const next = await current.fingerprint();
+      if (version !== sourceVersion) {
+        // 计算期间已经换源：丢弃过期结果，改算当前源。
+        return ensureFingerprint();
+      }
+      fileKey = next;
       log('success', `HASH fileKey=${fileKey.slice(0, 8)}`);
     }
     return fileKey;
