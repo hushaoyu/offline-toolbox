@@ -15,7 +15,7 @@ export const UPLOAD_STATE = Object.freeze({
   error: 'error',
 });
 
-const RETRY_LIMIT = 3;
+const MAX_ATTEMPTS = 3;
 const BASE_BACKOFF = 300;
 
 /**
@@ -39,6 +39,7 @@ export function createUploader(server, options = {}) {
   let active = new Map();
   let paused = false;
   let canceled = false;
+  let halted = false;
   let runToken = 0;
   let objectUrl = '';
 
@@ -136,6 +137,7 @@ export function createUploader(server, options = {}) {
     error = null;
     paused = false;
     canceled = false;
+    halted = false;
     queue = [];
     status = new Map();
     failures.clear();
@@ -156,9 +158,31 @@ export function createUploader(server, options = {}) {
     Object.assign(settings, partial || {});
   }
 
+  /** 无在途请求且未取消/中止时，把 pausing 收敛为 paused。 */
+  function settlePause() {
+    if (paused && !canceled && !halted && active.size === 0 && state === UPLOAD_STATE.pausing) {
+      setState(UPLOAD_STATE.paused);
+    }
+  }
+
+  /** 致命错误：停止整个并发池，阻止其它 worker 继续发请求。 */
+  function halt() {
+    halted = true;
+    runToken += 1;
+    abortAll();
+  }
+
+  /** 进入错误态并广播错误事件。 */
+  function failError(err, prefix) {
+    error = err;
+    setState(UPLOAD_STATE.error);
+    log('error', `${prefix} ${err.status || ''} ${err.message}`);
+    emit('error', { message: err.message });
+  }
+
   /** 并发 worker：循环取片，直到队列空或收到暂停/取消/换代。 */
   async function workerLoop(token) {
-    while (token === runToken && !paused && !canceled) {
+    while (token === runToken && !paused && !canceled && !halted) {
       const index = queue.shift();
       if (index === undefined) return;
       await uploadOne(index);
@@ -177,23 +201,27 @@ export function createUploader(server, options = {}) {
   /** 上传单个分片：含重试、退避、中止与配额/404 特殊处理。 */
   async function uploadOne(index) {
     setChunk(index, 'active');
-    for (let attempt = 0; attempt <= RETRY_LIMIT; attempt += 1) {
-      if (paused || canceled || !session) {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      if (halted || paused || canceled || !session) {
         setChunk(index, paused || canceled ? 'paused' : 'pending');
         return;
       }
+      const chunkSize = session.chunkSize || settings.chunkSize;
       const controller = new AbortController();
       active.set(index, controller);
-      const start = index * settings.chunkSize;
-      const blob = source.slice(start, Math.min(start + settings.chunkSize, source.size));
+      const start = index * chunkSize;
+      const blob = source.slice(start, Math.min(start + chunkSize, source.size));
       try {
-        session = await server.putChunk({
+        const updated = await server.putChunk({
           sessionId: session.id,
           index,
           blob,
           signal: controller.signal,
         });
         active.delete(index);
+        if (canceled) return;
+        session = updated;
+        settlePause();
         failures.delete(index);
         setChunk(index, 'done');
         log('success', `PUT  /upload/chunk/${index} 200 ${blob.size} B`);
@@ -203,26 +231,40 @@ export function createUploader(server, options = {}) {
         active.delete(index);
         if (err && err.name === 'AbortError') {
           setChunk(index, paused || canceled ? 'paused' : 'pending');
-          if (paused && active.size === 0 && !canceled) setState(UPLOAD_STATE.paused);
+          settlePause();
           return;
         }
         if (err && err.name === 'QuotaExceededError') {
+          if (canceled) return;
+          if (halted) {
+            setChunk(index, 'pending');
+            return;
+          }
+          halt();
+          setChunk(index, 'pending');
           error = err;
           log('error', `PUT  /upload/chunk/${index} 存储配额不足，停止上传`);
           setState(UPLOAD_STATE.error);
-          emit('error', { message: '存储配额不足：请点「清理所有数据」后重试' });
+          emit('error', { message: '存储配额不足：请减小文件/分片，或点「清理所有数据」后重试' });
           return;
         }
         if (err && err.status === 404) {
-          active.delete(index);
+          if (canceled) return;
+          if (halted) {
+            setChunk(index, 'pending');
+            return;
+          }
+          halt();
+          setChunk(index, 'pending');
           error = err;
           log('error', `PUT  /upload/chunk/${index} 404 会话已失效，停止上传`);
           setState(UPLOAD_STATE.error);
           emit('error', { message: err.message });
           return;
         }
-        if (attempt === RETRY_LIMIT) {
+        if (attempt === MAX_ATTEMPTS - 1) {
           failures.add(index);
+          settlePause();
           setChunk(index, 'failed');
           log('error', `PUT  /upload/chunk/${index} ${err.status || 'ERR'} 重试耗尽`);
           emit('progress', snapshot());
@@ -234,24 +276,89 @@ export function createUploader(server, options = {}) {
     }
   }
 
-  /** 合并分片、生成 object URL 并广播 done。 */
-  async function complete() {
+  /**
+   * 合并分片、生成 object URL 并广播 done。
+   * @param {boolean} [reconciled] 是否已对账过一次，防止无限重试
+   */
+  async function complete(reconciled = false) {
+    if (canceled) return;
+    const token = runToken;
     setState(UPLOAD_STATE.completing);
     log('info', 'POST /upload/complete 合并分片');
+    let latest;
     try {
-      const result = await server.completeSession(session.id);
-      session = result.session;
-      revokeUrl();
-      objectUrl = URL.createObjectURL(result.blob);
-      setState(UPLOAD_STATE.done);
-      log('success', `COMPLETE 校验通过 ${result.blob.size} B`);
-      emit('done', { url: objectUrl, size: result.blob.size, name: session.name });
+      latest = await server.getSession(session.id);
     } catch (err) {
-      error = err;
-      setState(UPLOAD_STATE.error);
-      log('error', `COMPLETE ${err.status || ''} ${err.message}`);
-      emit('error', { message: err.message });
+      if (canceled || token !== runToken) return;
+      failError(err, 'GET  /upload/status');
+      return;
     }
+    if (canceled || token !== runToken) return;
+    session = latest;
+    if (session.received.length !== session.totalChunks) {
+      if (reconciled) {
+        failError(new Error(`合并前对账仍缺 ${session.totalChunks - session.received.length} 个分片`), 'RECONCILE');
+        return;
+      }
+      await reconcile(token, false);
+      return;
+    }
+    let result;
+    try {
+      result = await server.completeSession(session.id);
+    } catch (err) {
+      if (canceled || token !== runToken) return;
+      if (err && err.status === 409 && !reconciled) {
+        await reconcile(token, true);
+        return;
+      }
+      failError(err, 'COMPLETE');
+      return;
+    }
+    if (canceled || token !== runToken) return;
+    session = result.session;
+    revokeUrl();
+    objectUrl = URL.createObjectURL(result.blob);
+    setState(UPLOAD_STATE.done);
+    log('success', `COMPLETE 校验通过 ${result.blob.size} B`);
+    emit('done', { url: objectUrl, size: result.blob.size, name: session.name });
+  }
+
+  /**
+   * 对账后补齐缺失分片，再尝试合并。
+   * @param {number} token 调用方持有的 runToken
+   * @param {boolean} refetch 是否先重新拉取服务端会话（409 场景）
+   */
+  async function reconcile(token, refetch) {
+    if (refetch) {
+      let latest;
+      try {
+        latest = await server.getSession(session.id);
+      } catch (err) {
+        if (canceled || token !== runToken) return;
+        failError(err, 'GET  /upload/status');
+        return;
+      }
+      if (canceled || token !== runToken) return;
+      session = latest;
+    }
+    if (session.received.length === session.totalChunks) {
+      await complete(true);
+      return;
+    }
+    resetChunkStatus();
+    emit('session', snapshot());
+    buildQueue();
+    log('warn', `RECONCILE 还缺 ${queue.length} 片，补传后重试合并`);
+    setState(UPLOAD_STATE.uploading);
+    await run();
+    if (canceled || state !== UPLOAD_STATE.uploading) return;
+    if (failures.size > 0) {
+      error = new Error(`有 ${failures.size} 个分片重试耗尽`);
+      setState(UPLOAD_STATE.error);
+      return;
+    }
+    await complete(true);
   }
 
   /** 计算指纹、创建/复用会话并开始上传。 */
@@ -260,6 +367,7 @@ export function createUploader(server, options = {}) {
     if (state === UPLOAD_STATE.uploading || state === UPLOAD_STATE.preparing) return;
     paused = false;
     canceled = false;
+    halted = false;
     error = null;
     setState(UPLOAD_STATE.preparing);
     try {
@@ -309,13 +417,14 @@ export function createUploader(server, options = {}) {
     setState(UPLOAD_STATE.pausing);
     log('warn', `PAUSE 中止 ${active.size} 个在途分片`);
     abortAll();
-    if (active.size === 0) setState(UPLOAD_STATE.paused);
+    settlePause();
   }
 
   /** 先向服务端对账，再补齐缺失分片。 */
   async function resume() {
     if (state !== UPLOAD_STATE.paused || !session) return;
     paused = false;
+    halted = false;
     setState(UPLOAD_STATE.uploading);
     log('info', 'GET  /upload/status 对账');
     try {
@@ -372,6 +481,7 @@ export function createUploader(server, options = {}) {
   /** 将失败分片重新排队并继续上传。 */
   async function retryFailed() {
     if (!session || paused || state === UPLOAD_STATE.uploading) return;
+    halted = false;
     const list = [...failures];
     if (!list.length) return;
     failures.clear();
