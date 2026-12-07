@@ -12,7 +12,7 @@
 ├── sw.js                   # Service Worker
 ├── icons/
 └── tools/
-    ├── markdown-onenote/   # 46 KB
+    ├── markdown-onenote/   # 约 58 KB
     ├── face-note/          # 约 2.3 MB（Vue 3 + Vite 构建产物）
     └── upload-lab/         # 约 65 KB（大文件上传实验室）
 ```
@@ -26,9 +26,19 @@
 
 | 工具 | 体积 | 说明 |
 | --- | --- | --- |
-| Markdown → OneNote | 46 KB | 粘贴 Markdown，一键复制富文本，粘进 OneNote 保留标题、列表、代码块、表格 |
+| Markdown → OneNote | 约 58 KB | 粘贴或拖入 Markdown，一键复制富文本；也支持 `?src=` 直接打开仓库内文档 |
 | 面试知识库 | 约 2.3 MB | 前端面试知识点查阅：15+ 领域、全文搜索、收藏夹 |
 | 大文件上传实验室 | 约 65 KB | 分片上传演示：切片、并发、暂停继续、刷新续传、失败重试、合并下载 |
+
+## 工具文档
+
+- [大文件上传实验室 · 设计文档](docs/tools/upload-lab/design.md)
+- [大文件上传实验室 · 实施计划](docs/tools/upload-lab/plan.md)
+
+想在浏览器里阅读，并用「复制富文本」贴进 OneNote：
+
+- [打开设计文档](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/design.md)
+- [打开实施计划](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/plan.md)
 
 ## 本地预览
 
@@ -83,4 +93,4 @@ python -m http.server 8765
 
 ## 体积说明
 
-首次访问只下载壳（约 20 KB）。Markdown 工具 46 KB、面试知识库 2.3 MB 都在点开或安装时才下载，因此 PWA 首次安装体积不会随工具数量增长。大文件上传实验室约 65 KB，同样是点开时才下载。
+首次访问只下载壳（约 20 KB）。Markdown 工具约 58 KB、面试知识库 2.3 MB 都在点开或安装时才下载，因此 PWA 首次安装体积不会随工具数量增长。大文件上传实验室约 65 KB，同样是点开时才下载。

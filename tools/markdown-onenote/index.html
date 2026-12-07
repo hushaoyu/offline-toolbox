@@ -204,7 +204,7 @@
 <header>
   <a class="back" href="../../index.html" target="_top"><span class="arrow" aria-hidden="true">←</span>工具集</a>
   <h1>Markdown → OneNote</h1>
-  <span class="hint">粘贴 Markdown → 复制富文本 → OneNote 粘贴</span>
+  <span class="hint">粘贴或拖入 Markdown → 复制富文本 → OneNote 粘贴</span>
   <span id="status"></span>
   <span class="spacer"></span>
   <button id="copyBtn">复制富文本</button>
@@ -264,8 +264,10 @@ const sum = (a, b) => a + b;
   var preview = document.getElementById('preview');
   var status = document.getElementById('status');
 
+  var params = new URLSearchParams(location.search);
+
   // 嵌在工具集 iframe 里时，壳已有返回按钮，避免重复占位。
-  if (new URLSearchParams(location.search).has('embed')) {
+  if (params.has('embed')) {
     document.querySelector('header .back').style.display = 'none';
   }
 
@@ -315,6 +317,54 @@ const sum = (a, b) => a + b;
     timer = setTimeout(render, 120);
   });
   render();
+
+  // ?src= 加载同源文档，例如 ?src=../../docs/tools/upload-lab/design.md。
+  // 相对路径按当前页面解析，适配 GitHub Pages 子路径；跨源地址直接拒绝。
+  var srcParam = params.get('src');
+  if (srcParam) {
+    var target = null;
+    try { target = new URL(srcParam, location.href); } catch (e) { target = null; }
+    if (target && target.origin === location.origin) {
+      status.textContent = '加载中…';
+      fetch(target.href, { cache: 'no-cache' })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.text();
+        })
+        .then(function (text) {
+          src.value = text;
+          render();
+          flash('已加载 ' + decodeURIComponent(target.pathname.split('/').pop()), true);
+        })
+        .catch(function (err) {
+          flash('加载失败：' + err.message, false);
+        });
+    } else {
+      flash('仅支持加载本站文档', false);
+    }
+  }
+
+  // 拖入本地 .md 文件直接预览；只读取本地内容，不上传。
+  var mdExt = /\.(md|markdown|txt)$/i;
+  window.addEventListener('dragover', function (e) {
+    e.preventDefault();
+  });
+  window.addEventListener('drop', function (e) {
+    var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file) return;
+    e.preventDefault();
+    if (!mdExt.test(file.name)) {
+      flash('仅支持 .md / .markdown / .txt 文件', false);
+      return;
+    }
+    file.text().then(function (text) {
+      src.value = text;
+      render();
+      flash('已载入 ' + file.name, true);
+    }).catch(function (err) {
+      flash('读取失败：' + err.message, false);
+    });
+  });
 
   document.getElementById('clearBtn').addEventListener('click', function () {
     src.value = ''; render(); src.focus();
