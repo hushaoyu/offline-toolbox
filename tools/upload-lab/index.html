@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>大文件上传实验室</title>
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="../../icons/icon-192.png" type="image/png">
+<script>
+  // 主题同步：与工具集壳共用 toolbox.theme，storage 事件实时跟随壳切换。
+  (function () {
+    var THEME_KEY = 'toolbox.theme';
+    function resolve() {
+      var theme = null;
+      try { theme = localStorage.getItem(THEME_KEY); } catch (e) {}
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+          ? 'light' : 'dark';
+      }
+      return theme;
+    }
+    function apply(theme) {
+      document.documentElement.dataset.theme = theme;
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'light' ? '#f3f5f8' : '#0f1115');
+    }
+    apply(resolve());
+    window.addEventListener('storage', function (event) {
+      if (event.key === THEME_KEY && (event.newValue === 'light' || event.newValue === 'dark')) {
+        apply(event.newValue);
+      }
+    });
+  })();
+</script>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="app-header">
+  <a class="back" id="backLink" href="../../index.html" target="_top"><span class="arrow" aria-hidden="true">←</span>工具集</a>
+  <div class="title-wrap">
+    <h1>大文件上传实验室</h1>
+    <p>切片 · 并发 · 暂停继续 · 刷新续传 · 失败重试</p>
+  </div>
+  <span class="state-badge" id="stateBadge" data-state="idle">空闲</span>
+  <button type="button" class="ghost icon-btn" id="themeToggle" aria-label="切换亮色 / 暗色主题" title="切换主题">🌙</button>
+</header>
+
+<section class="recovery" id="recoveryBanner" hidden>
+  <p id="recoveryText"></p>
+  <div class="recovery-actions">
+    <button type="button" class="primary" id="btnRecoveryResume">恢复上传</button>
+    <button type="button" class="ghost" id="btnRecoveryDiscard">删除会话</button>
+  </div>
+</section>
+
+<main class="layout">
+  <div class="col-main">
+    <section class="panel">
+      <h2 class="panel-title">1 · 选择文件</h2>
+      <div class="row">
+        <label class="field">
+          <span>虚拟文件大小</span>
+          <select id="virtualSize">
+            <option value="20971520">20 MB</option>
+            <option value="52428800" selected>50 MB</option>
+            <option value="104857600">100 MB</option>
+            <option value="209715200">200 MB</option>
+          </select>
+        </label>
+        <button type="button" class="primary" id="btnUseVirtual">使用虚拟文件</button>
+        <button type="button" class="ghost" id="btnPickReal">选择真实文件</button>
+        <input type="file" id="realFileInput" hidden>
+      </div>
+      <dl class="meta-grid" id="fileMeta">
+        <div><dt>文件</dt><dd id="metaName">—</dd></div>
+        <div><dt>大小</dt><dd id="metaSize">—</dd></div>
+        <div><dt>来源</dt><dd id="metaSource">—</dd></div>
+        <div><dt>fileKey</dt><dd id="metaKey">—</dd></div>
+      </dl>
+    </section>
+
+    <section class="panel">
+      <h2 class="panel-title">2 · 上传参数</h2>
+      <div class="row">
+        <label class="field"><span>预设</span>
+          <select id="preset">
+            <option value="normal" selected>正常</option>
+            <option value="weak">弱网</option>
+            <option value="chaos">故障演练</option>
+          </select>
+        </label>
+        <label class="field"><span>分片大小</span>
+          <select id="chunkSize">
+            <option value="262144">256 KB</option>
+            <option value="1048576" selected>1 MB</option>
+            <option value="2097152">2 MB</option>
+            <option value="4194304">4 MB</option>
+          </select>
+        </label>
+        <label class="field"><span>并发数</span>
+          <select id="concurrency">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="4" selected>4</option>
+            <option value="8">8</option>
+          </select>
+        </label>
+        <label class="field"><span>模拟带宽</span>
+          <select id="bandwidth">
+            <option value="1048576">1 MB/s</option>
+            <option value="5242880">5 MB/s</option>
+            <option value="10485760" selected>10 MB/s</option>
+            <option value="0">不限速</option>
+          </select>
+        </label>
+        <label class="field"><span>失败率</span>
+          <select id="failureRate">
+            <option value="0" selected>0%</option>
+            <option value="0.05">5%</option>
+            <option value="0.2">20%</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint">分片大小与并发数在下次开始上传时生效。</p>
+    </section>
+
+    <section class="panel">
+      <h2 class="panel-title">3 · 进度与控制</h2>
+      <div class="progress">
+        <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+        <div class="progress-meta">
+          <span id="progressText">0%</span>
+          <span id="speedText">0 MB/s</span>
+          <span id="etaText">—</span>
+          <span id="chunkCount">0 / 0 片</span>
+        </div>
+      </div>
+      <div class="row actions">
+        <button type="button" class="primary" id="btnStart" disabled>开始上传</button>
+        <button type="button" class="ghost" id="btnPause" disabled>暂停</button>
+        <button type="button" class="danger" id="btnCancel" disabled>取消上传</button>
+        <button type="button" class="ghost" id="btnRetry" disabled>重试失败分片</button>
+        <a class="button ghost" id="btnDownload" hidden download>下载合并结果</a>
+        <button type="button" class="ghost" id="btnClear">清理所有数据</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 class="panel-title">4 · 分片矩阵</h2>
+      <div class="matrix" id="chunkMatrix" role="list" aria-label="分片上传状态"></div>
+      <p class="hint" id="matrixHint">开始上传后显示每个分片的状态。</p>
+    </section>
+
+    <section class="panel">
+      <h2 class="panel-title">5 · 原理速览</h2>
+      <div class="cards">
+        <article class="teach-card">
+          <h3>切片</h3>
+          <p><code>File.slice()</code> 只创建引用，不复制数据；最后一片通常小于 chunkSize，所以进度按字节算。</p>
+        </article>
+        <article class="teach-card">
+          <h3>并发</h3>
+          <p>队列只放缺失分片，N 个 worker 循环取任务。并发越高越快，但会抢占带宽与内存。</p>
+        </article>
+        <article class="teach-card">
+          <h3>暂停</h3>
+          <p>中止在途分片，已完成的分片保留。中止不是失败，不会进入重试队列。</p>
+        </article>
+        <article class="teach-card">
+          <h3>断点续传</h3>
+          <p>服务端记录已收分片；刷新后先对账，再只补缺失部分，不能相信本地计数。</p>
+        </article>
+        <article class="teach-card">
+          <h3>取消</h3>
+          <p>与暂停的区别：取消会删除服务端会话与全部分片，数据不可恢复。</p>
+        </article>
+        <article class="teach-card">
+          <h3>重试与幂等</h3>
+          <p>失败分片按指数退避重试；重复上传同一分片时服务端直接返回成功，不重复写入。</p>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <aside class="col-side">
+    <section class="panel">
+      <h2 class="panel-title">服务端视角</h2>
+      <dl class="meta-grid">
+        <div><dt>会话</dt><dd id="srvId">—</dd></div>
+        <div><dt>chunkSize</dt><dd id="srvChunk">—</dd></div>
+        <div><dt>已收</dt><dd id="srvProgress">—</dd></div>
+        <div><dt>状态</dt><dd id="srvStatus">—</dd></div>
+        <div><dt>IndexedDB</dt><dd id="srvUsage">—</dd></div>
+      </dl>
+    </section>
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">事件日志</h2>
+        <label class="switch"><input type="checkbox" id="logAuto" checked>自动滚动</label>
+      </div>
+      <ol class="log" id="logList" aria-live="polite"></ol>
+    </section>
+  </aside>
+</main>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
