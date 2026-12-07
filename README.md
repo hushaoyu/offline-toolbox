@@ -33,14 +33,42 @@
 
 ## 工具文档
 
-文档清单登记在 [registry.json](./registry.json) 的 `documents` 字段。首页「文档」区块点击「阅读」，会用 Markdown → OneNote 的只读预览模式（`?view=preview`）打开：隐藏源文本，只保留预览和「复制富文本」，可直接粘进 OneNote。
+文档清单登记在 [registry.json](./registry.json) 的 `documents` 字段。**只有登记过的文档才会出现在首页**——首页不扫描 `docs/` 目录，放了文件但没登记不会显示。
+
+首页「文档」区块按所属工具分组、以紧凑列表展示；点击「阅读」，会用 Markdown → OneNote 的只读预览模式（`?view=preview`）打开：隐藏源文本，只保留预览和「复制富文本」，可直接粘进 OneNote。
+
+### 登记规范
+
+`documents` 每条包含以下字段：
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `id` | 是 | 唯一标识，用于 `#/doc/<id>` 路由 |
+| `tool` | 建议 | 所属工具 id（对应 `tools` 里的工具），决定分组；省略则归入「通用文档」 |
+| `title` | 是 | 文档标题，不用再带工具名前缀，分组标题已显示工具名 |
+| `desc` | 是 | 一句话说明，在列表里单行展示 |
+| `path` | 是 | 相对站点根路径，约定放在 `./docs/tools/<工具id>/` 下 |
+
+新增文档：把 `.md` 放进 `docs/tools/<工具id>/`，在 `documents` 里登记即可。文档变多后同组内自动排成列表，无需改代码。
+
+### 技术文档规范
+
+每个工具都应有一篇技术实现文档，默认路径为 `docs/tools/<工具id>/implementation.md`（upload-lab 的 `design.md` 兼任此角色，保留原路径）。登记到 `documents` 时 `tool` 填该工具 id、`title` 用「技术实现文档」。新工具上线时和代码一起提交，不后补。
+
+文档面向「学习理解 + 面试复述」，统一包含以下章节（可按工具特性增删）：
+
+1. **背景与目标**：解决什么问题，为什么这样做
+2. **架构总览**：模块划分、数据流、关键选型理由
+3. **关键实现**：核心链路的真实代码片段与解释
+4. **踩坑与取舍**：踩过的问题、已知限制、为什么不选其它方案
+5. **面试可讲点**：3–6 条可复述的知识点（问题 → 方案 → 取舍）
 
 | 文档 | 直接打开 |
 | --- | --- |
+| [Markdown → OneNote · 技术实现文档](docs/tools/markdown-onenote/implementation.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/markdown-onenote/implementation.md&view=preview) |
+| [面试知识库 · 技术实现文档](docs/tools/face-note/implementation.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/face-note/implementation.md&view=preview) |
 | [大文件上传实验室 · 设计文档](docs/tools/upload-lab/design.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/design.md&view=preview) |
 | [大文件上传实验室 · 实施计划](docs/tools/upload-lab/plan.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/plan.md&view=preview) |
-
-新增文档：把 `.md` 放进 `docs/`，在 `documents` 里登记 `id / title / desc / path`（`path` 相对站点根，如 `./docs/xxx.md`）即可。
 
 ## 本地预览
 
@@ -92,7 +120,7 @@ python -m http.server 8765
 - 改了壳：递增 [sw.js](./sw.js) 里的 `VERSION`（`v2` → `v3`）
 - 改了工具：递增 `registry.json` 里该工具的 `version`，首页会出现「更新」按钮
 - 改了文档：文档 md 会被 SW 缓存，递增 `VERSION` 才会刷新已缓存的旧内容
-- 工具自带的 Service Worker（如 face-note）保留不动，它只作用于自己的子路径，和根 SW 不冲突
+- 工具自带的 Service Worker（如 face-note 的 `sw.js`）是壳缓存的代理：它只作用于自己子路径，读取壳写入的 `toolbox-tool-<id>` 缓存；不要让它再生成独立的离线缓存
 
 ## 体积说明
 

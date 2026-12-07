@@ -238,6 +238,38 @@
   }
   .empty[hidden] { display: none; }
 
+  /* 文档区：按工具分组的紧凑列表 */
+  .doc-groups { display: flex; flex-direction: column; gap: 22px; }
+  .doc-group-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .doc-group-title { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
+  .doc-group-count { font: 10px var(--mono); color: var(--faint); }
+  .doc-list {
+    display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .doc-row {
+    display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+    cursor: pointer; border-left: 2px solid transparent;
+    transition: background .15s, border-color .15s;
+  }
+  .doc-row + .doc-row { border-top: 1px solid var(--border); }
+  .doc-row:hover { background: var(--surface-2); border-left-color: var(--accent); }
+  .doc-row-badge {
+    width: 28px; height: 28px; flex: 0 0 auto; display: grid; place-items: center;
+    border: 1px solid var(--accent-line); border-radius: 7px;
+    background: var(--accent-soft); color: var(--accent);
+    font: 700 10px var(--mono);
+  }
+  .doc-row-body { flex: 1 1 auto; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+  .doc-row-title { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; }
+  .doc-row-desc {
+    flex: 1 1 auto; font-size: 12px; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .doc-row-path { font: 10px var(--mono); color: var(--faint); white-space: nowrap; }
+  .doc-row .primary { min-height: 30px; padding: 5px 12px; flex: 0 0 auto; }
+
   footer {
     padding: 12px 32px; border-top: 1px solid var(--border);
     background: var(--footer-bg); font: 10px var(--mono); color: var(--faint);
@@ -345,6 +377,14 @@
     .actions { gap: 10px; margin-top: 14px; }
     .actions button { flex: 1 1 0; min-height: 40px; font-size: 13px; }
 
+    .doc-groups { gap: 18px; }
+    .doc-row { gap: 10px; padding: 12px 14px; }
+    .doc-row-path { display: none; }
+    .doc-row-body { flex-direction: column; align-items: flex-start; gap: 3px; }
+    .doc-row-desc { max-width: 100%; }
+    .doc-row .actions { margin-top: 0; }
+    .doc-row .actions button { flex: 0 0 auto; min-height: 34px; font-size: 12px; }
+
     .toolbar {
       height: auto; min-height: 48px; gap: 9px; padding: 0 10px;
       padding-top: env(safe-area-inset-top);
@@ -435,7 +475,7 @@
           <h2 class="block-title">文档</h2>
           <span class="block-rule"></span><span class="block-count" id="docsMeta">0</span>
         </div>
-        <div class="grid" id="docsGrid"></div>
+        <div class="doc-groups" id="docsGrid"></div>
       </section>
     </main>
 
@@ -638,35 +678,37 @@
     return card;
   }
 
-  function makeDocCard(doc) {
-    var card = document.createElement('article');
-    card.className = 'card';
-    card.addEventListener('click', function (event) {
+  function docGroupName(doc) {
+    var tool = doc.tool ? findTool(doc.tool) : null;
+    return tool ? tool.name : (doc.tool || '通用文档');
+  }
+
+  function makeDocRow(doc) {
+    var row = document.createElement('div');
+    row.className = 'doc-row';
+    row.addEventListener('click', function (event) {
       if (event.target.closest('button')) return;
       location.hash = '#/doc/' + doc.id;
     });
 
-    var cardTop = document.createElement('div');
-    cardTop.className = 'card-top';
-    var badge = document.createElement('div');
-    badge.className = 'badge';
+    var badge = document.createElement('span');
+    badge.className = 'doc-row-badge';
     badge.textContent = 'MD';
-    var kind = document.createElement('span');
-    kind.className = 'card-kind';
-    kind.textContent = 'DOC';
-    cardTop.appendChild(badge);
-    cardTop.appendChild(kind);
 
-    var title = document.createElement('h2');
+    var body = document.createElement('div');
+    body.className = 'doc-row-body';
+    var title = document.createElement('span');
+    title.className = 'doc-row-title';
     title.textContent = doc.title;
-
-    var desc = document.createElement('p');
-    desc.className = 'desc';
+    var desc = document.createElement('span');
+    desc.className = 'doc-row-desc';
     desc.textContent = doc.desc || '';
+    body.appendChild(title);
+    body.appendChild(desc);
 
-    var meta = document.createElement('div');
-    meta.className = 'meta';
-    meta.textContent = doc.path.replace(/^\.\//, '');
+    var path = document.createElement('span');
+    path.className = 'doc-row-path';
+    path.textContent = doc.path.replace(/^\.\//, '');
 
     var actions = document.createElement('div');
     actions.className = 'actions';
@@ -677,16 +719,52 @@
     openBtn.addEventListener('click', function () { location.hash = '#/doc/' + doc.id; });
     actions.appendChild(openBtn);
 
-    card.appendChild(cardTop);
-    card.appendChild(title);
-    card.appendChild(desc);
-    card.appendChild(meta);
-    card.appendChild(actions);
-    return card;
+    row.appendChild(badge);
+    row.appendChild(body);
+    row.appendChild(path);
+    row.appendChild(actions);
+    return row;
   }
 
+  // 文档按所属工具分组展示，未标注 tool 的归入「通用文档」。
   function renderDocs() {
-    docsGrid.replaceChildren.apply(docsGrid, documents.map(makeDocCard));
+    var groups = [];
+    var groupMap = {};
+    documents.forEach(function (doc) {
+      var key = doc.tool || '';
+      if (!groupMap[key]) {
+        groupMap[key] = { name: docGroupName(doc), docs: [] };
+        groups.push(groupMap[key]);
+      }
+      groupMap[key].docs.push(doc);
+    });
+
+    var frag = document.createDocumentFragment();
+    groups.forEach(function (group) {
+      var section = document.createElement('div');
+      section.className = 'doc-group';
+
+      var head = document.createElement('div');
+      head.className = 'doc-group-head';
+      var title = document.createElement('h3');
+      title.className = 'doc-group-title';
+      title.textContent = group.name;
+      var count = document.createElement('span');
+      count.className = 'doc-group-count';
+      count.textContent = group.docs.length + ' 篇';
+      head.appendChild(title);
+      head.appendChild(count);
+
+      var list = document.createElement('div');
+      list.className = 'doc-list';
+      group.docs.forEach(function (doc) { list.appendChild(makeDocRow(doc)); });
+
+      section.appendChild(head);
+      section.appendChild(list);
+      frag.appendChild(section);
+    });
+
+    docsGrid.replaceChildren(frag);
     docsMeta.textContent = documents.length;
     navDocsCount.textContent = documents.length;
     docsSection.hidden = documents.length === 0;
@@ -757,7 +835,7 @@
     if (tool && tool.version) params.push('v=' + encodeURIComponent(tool.version));
     params.push('embed=1', 'view=preview', 'src=' + encodeURIComponent(src));
     var url = entry + (entry.indexOf('?') > -1 ? '&' : '?') + params.join('&');
-    showToolFrame(doc.title, url, '文档 · 只读预览', 'ready');
+    showToolFrame(docGroupName(doc) + ' · ' + doc.title, url, '文档 · 只读预览', 'ready');
   }
 
   function closeTool() {

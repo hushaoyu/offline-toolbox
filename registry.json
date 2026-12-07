@@ -65,14 +65,30 @@
   ],
   "documents": [
     {
+      "id": "markdown-onenote-implementation",
+      "tool": "markdown-onenote",
+      "title": "技术实现文档",
+      "desc": "渲染管线、剪贴板双格式复制、OneNote 富文本兼容与 URL 参数协议。",
+      "path": "./docs/tools/markdown-onenote/implementation.md"
+    },
+    {
+      "id": "face-note-implementation",
+      "tool": "face-note",
+      "title": "技术实现文档",
+      "desc": "内容构建管线、客户端搜索打分、收藏与阅读统计的存储选型、SW 冲突排查。",
+      "path": "./docs/tools/face-note/implementation.md"
+    },
+    {
       "id": "upload-lab-design",
-      "title": "大文件上传实验室 · 设计文档",
+      "tool": "upload-lab",
+      "title": "设计文档",
       "desc": "上传实验室的架构、状态机、分片协议与边界设计。",
       "path": "./docs/tools/upload-lab/design.md"
     },
     {
       "id": "upload-lab-plan",
-      "title": "大文件上传实验室 · 实施计划",
+      "tool": "upload-lab",
+      "title": "实施计划",
       "desc": "任务拆分、验收清单与分阶段落地计划。",
       "path": "./docs/tools/upload-lab/plan.md"
     }
