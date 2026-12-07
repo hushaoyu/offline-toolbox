@@ -180,6 +180,22 @@ export function createUploader(server, options = {}) {
     emit('error', { message: err.message });
   }
 
+  /**
+   * 取消发生在 initSession 成功之后：删除已创建的孤儿会话。
+   * 失败仅记日志，不覆盖已进入的 canceled 状态。
+   */
+  async function discardSession() {
+    if (!session) return;
+    const id = session.id;
+    session = null;
+    try {
+      await server.cancelSession(id);
+      log('success', `CANCEL 回滚初始化会话 ${id.slice(0, 8)}`);
+    } catch (err) {
+      log('error', `DELETE /upload/session ${err.status || 'ERR'} ${err.message}`);
+    }
+  }
+
   /** 并发 worker：循环取片，直到队列空或收到暂停/取消/换代。 */
   async function workerLoop(token) {
     while (token === runToken && !paused && !canceled && !halted) {
@@ -365,6 +381,7 @@ export function createUploader(server, options = {}) {
   async function start() {
     if (!source) throw new Error('请先选择文件');
     if (state === UPLOAD_STATE.uploading || state === UPLOAD_STATE.preparing) return;
+    const token = runToken;
     paused = false;
     canceled = false;
     halted = false;
@@ -372,6 +389,7 @@ export function createUploader(server, options = {}) {
     setState(UPLOAD_STATE.preparing);
     try {
       await ensureFingerprint();
+      if (canceled || token !== runToken) return;
       log('info', `POST /upload/init chunkSize=${settings.chunkSize}`);
       session = await server.initSession(
         {
@@ -385,7 +403,12 @@ export function createUploader(server, options = {}) {
         },
         settings.chunkSize,
       );
+      if (canceled || token !== runToken) {
+        await discardSession();
+        return;
+      }
     } catch (err) {
+      if (canceled || token !== runToken) return;
       error = err;
       setState(UPLOAD_STATE.error);
       emit('error', { message: err.message });
@@ -423,18 +446,23 @@ export function createUploader(server, options = {}) {
   /** 先向服务端对账，再补齐缺失分片。 */
   async function resume() {
     if (state !== UPLOAD_STATE.paused || !session) return;
+    const token = runToken;
     paused = false;
     halted = false;
     setState(UPLOAD_STATE.uploading);
     log('info', 'GET  /upload/status 对账');
+    let latest;
     try {
-      session = await server.getSession(session.id);
+      latest = await server.getSession(session.id);
     } catch (err) {
+      if (canceled || token !== runToken) return;
       error = err;
       setState(UPLOAD_STATE.error);
       emit('error', { message: err.message });
       return;
     }
+    if (canceled || token !== runToken) return;
+    session = latest;
     resetChunkStatus();
     emit('session', snapshot());
     buildQueue();
