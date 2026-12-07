@@ -42,6 +42,25 @@
         "./tools/face-note/assets/book-open-DVRt2w-M.js",
         "./tools/face-note/assets/workbox-window.prod.es5-BBnX5xw4.js"
       ]
+    },
+    {
+      "id": "upload-lab",
+      "name": "大文件上传实验室",
+      "desc": "纯前端模拟大文件分片上传：切片、并发、暂停继续、刷新续传、失败重试与合并下载。",
+      "icon": "UP",
+      "entry": "./tools/upload-lab/index.html",
+      "version": "1.0.0",
+      "size": "约 65 KB",
+      "tags": ["上传", "断点续传", "IndexedDB", "并发"],
+      "recommended": true,
+      "assets": [
+        "./tools/upload-lab/index.html",
+        "./tools/upload-lab/styles.css",
+        "./tools/upload-lab/mock-server.js",
+        "./tools/upload-lab/uploader.js",
+        "./tools/upload-lab/virtual-file.js",
+        "./tools/upload-lab/app.js"
+      ]
     }
   ]
 }
