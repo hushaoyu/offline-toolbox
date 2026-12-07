@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="../../manifest.webmanifest">
+<meta name="theme-color" content="#0f1115">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="../../icons/icon-192.png" type="image/png">
+<title>学习工作台 · 把学习计划当项目跑</title>
+<script>
+  // 首屏主题：跟随工具集壳的 toolbox.theme，工具内设置可覆盖。
+  (function () {
+    function resolve() {
+      var pref = 'auto';
+      try {
+        var raw = localStorage.getItem('toolbox-study-desk-v1');
+        if (raw) { var s = JSON.parse(raw); if (s && s.profile && (s.profile.theme === 'light' || s.profile.theme === 'dark')) pref = s.profile.theme; }
+      } catch (e) {}
+      if (pref !== 'auto') return pref;
+      var shell = null;
+      try { shell = localStorage.getItem('toolbox.theme'); } catch (e) {}
+      if (shell === 'light' || shell === 'dark') return shell;
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+    function apply(theme) {
+      document.documentElement.dataset.theme = theme;
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'light' ? '#f3f5f8' : '#0f1115');
+    }
+    apply(resolve());
+    window.addEventListener('storage', function (e) {
+      if (e.key === 'toolbox.theme' || e.key === 'toolbox-study-desk-v1') apply(resolve());
+    });
+  })();
+</script>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0f1115; --surface: #171a21; --surface-2: #1c2029; --surface-3: #232936;
+    --border: #2a2f3a; --border-strong: #3a4150; --text: #e6e9ef; --muted: #8b93a1; --faint: #626b7a;
+    --accent: #4ec9b0; --accent-soft: rgba(78, 201, 176, .12); --accent-line: rgba(78, 201, 176, .42);
+    --on-accent: #08231e; --success: #3ecf8e; --warning: #f5b849; --danger: #ff6b6b;
+    --danger-soft: rgba(255, 107, 107, .1); --danger-line: rgba(255, 107, 107, .4); --info: #7aa2f7;
+    --heat-0: var(--surface-2); --heat-1: rgba(78, 201, 176, .18); --heat-2: rgba(78, 201, 176, .36);
+    --heat-3: rgba(78, 201, 176, .62); --heat-4: #4ec9b0;
+    --radius: 14px; --radius-sm: 9px;
+    --sans: "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f3f5f8; --surface: #ffffff; --surface-2: #eef1f5; --surface-3: #e4e9f0;
+    --border: #dce2ea; --border-strong: #c4cdd9; --text: #1d2530; --muted: #5c6572; --faint: #8b94a3;
+    --accent: #0d9488; --accent-soft: rgba(13, 148, 136, .1); --accent-line: rgba(13, 148, 136, .35);
+    --on-accent: #ffffff; --success: #10a36a; --warning: #b7791f; --danger: #d64545;
+    --danger-soft: rgba(214, 69, 69, .08); --danger-line: rgba(214, 69, 69, .35); --info: #2563eb;
+    --heat-1: rgba(13, 148, 136, .16); --heat-2: rgba(13, 148, 136, .34);
+    --heat-3: rgba(13, 148, 136, .58); --heat-4: #0d9488;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { margin: 0; padding: 18px 16px 56px; background: var(--bg); color: var(--text); font: 14px/1.55 var(--sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a { color: inherit; }
+  h1, h2, h3, p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  svg { display: block; }
+  .muted { color: var(--muted); } .faint { color: var(--faint); }
+  .mono { font-family: var(--mono); }
+  .shell { max-width: 960px; margin: 0 auto; }
+
+  .appbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .back { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; text-decoration: none; }
+  .back:hover { color: var(--text); border-color: var(--border-strong); }
+  .back .arrow { font-family: var(--mono); color: var(--accent); }
+  .brand { flex: 1 1 180px; min-width: 150px; }
+  .brand h1 { font-size: 18px; line-height: 1.3; letter-spacing: .2px; }
+  .brand p { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .tabs { display: flex; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
+  .tab { border: 0; background: transparent; color: var(--muted); font-size: 12.5px; padding: 7px 14px; border-radius: 999px; text-decoration: none; white-space: nowrap; transition: background .12s, color .12s; }
+  .tab:hover { color: var(--text); }
+  .tab.is-active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .icon-btn { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--muted); text-decoration: none; }
+  .icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+  .icon-btn svg { width: 17px; height: 17px; }
+  .bottom-nav { display: none; }
+
+  .view { animation: fade .16s ease-out; }
+  @keyframes fade { from { opacity: .45; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  .stack { display: grid; gap: 12px; }
+  .grid-2 { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .stats { display: grid; gap: 12px; margin-bottom: 12px; }
+  .stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stats-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; min-width: 0; }
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .card-title { font-size: 14px; font-weight: 600; }
+  .card-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .pill { font-size: 11px; color: var(--muted); padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; white-space: nowrap; }
+  .stat { padding: 14px 16px; }
+  .stat-label { font-size: 11.5px; color: var(--muted); }
+  .stat-value { font-size: 26px; font-weight: 650; line-height: 1.25; margin-top: 3px; letter-spacing: -.02em; }
+  .stat-value .unit { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+  .stat-foot { font-size: 11px; color: var(--faint); margin-top: 2px; overflow-wrap: anywhere; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 12.5px; transition: border-color .12s, background .12s; white-space: nowrap; }
+  .btn:hover { border-color: var(--border-strong); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn-ghost { background: transparent; }
+  .btn-danger { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-line); }
+  .mini-btn { border: 0; background: transparent; color: var(--muted); font-size: 11.5px; padding: 3px 5px; border-radius: 6px; white-space: nowrap; }
+  .mini-btn:hover { color: var(--text); background: var(--surface-2); }
+  .mini-btn.danger:hover { color: var(--danger); }
+  .link-btn { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 4px; }
+  .link-btn:hover { text-decoration: underline; }
+  .seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
+  .seg-btn { border: 0; background: transparent; color: var(--muted); font-size: 11.5px; padding: 4px 10px; border-radius: 7px; }
+  .seg-btn.is-active { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+  .tag-study { color: var(--info); background: rgba(122, 162, 247, .12); border-color: rgba(122, 162, 247, .3); }
+  .tag-practice { color: var(--warning); background: rgba(245, 184, 73, .12); border-color: rgba(245, 184, 73, .3); }
+  .tag-output { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+  .tag-reading { color: var(--muted); background: var(--surface-2); border-color: var(--border); }
+  .tag-active { color: var(--success); background: rgba(62, 207, 142, .1); border-color: rgba(62, 207, 142, .3); }
+  .hint { font-size: 11px; color: var(--faint); }
+  .empty { padding: 22px 10px; text-align: center; color: var(--muted); font-size: 12.5px; }
+  .warn-inline { font-size: 11.5px; color: var(--warning); background: rgba(245, 184, 73, .08); border: 1px dashed rgba(245, 184, 73, .35); border-radius: 8px; padding: 6px 8px; margin-top: 8px; }
+  .warn-box { font-size: 12px; color: var(--warning); background: rgba(245, 184, 73, .08); border: 1px dashed rgba(245, 184, 73, .35); border-radius: 10px; padding: 10px 12px; }
+
+  input[type="text"], input[type="number"], input[type="date"], select, textarea {
+    width: 100%; max-width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 7px 9px; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent-line); }
+  textarea { resize: vertical; min-height: 60px; line-height: 1.5; }
+  label.field { display: grid; gap: 5px; font-size: 11.5px; color: var(--muted); }
+  .inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .inline-form input[type="text"] { flex: 1 1 160px; min-width: 120px; }
+  .inline-input { display: flex; align-items: center; gap: 8px; }
+  .inline-input input { width: 110px; }
+
+  .ring-wrap { position: relative; width: 154px; height: 154px; margin: 2px auto 8px; }
+  .ring { width: 100%; height: 100%; }
+  .ring-track { fill: none; stroke: var(--surface-3); stroke-width: 10; }
+  .ring-fill { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .2s ease; }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring-center strong { font-size: 27px; line-height: 1.05; }
+  .ring-center span { font-size: 10.5px; color: var(--muted); }
+  .ring-hint { text-align: center; font-size: 12px; color: var(--muted); }
+
+  .rhythm { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+  .rhythm-day { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+  .rhythm-track { width: 100%; height: 64px; border-radius: 6px; background: var(--surface-2); position: relative; overflow: hidden; }
+  .rhythm-fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent); border-radius: 6px; }
+  .rhythm-day.is-today .rhythm-label { color: var(--accent); font-weight: 600; }
+  .rhythm-day.is-future { opacity: .4; }
+  .rhythm-label { font-size: 10.5px; color: var(--muted); }
+
+  .task { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .task:first-child { border-top: 0; }
+  .task-check { flex: none; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 1.5px solid var(--border-strong); border-radius: 7px; background: transparent; color: transparent; }
+  .task-check svg { width: 13px; height: 13px; }
+  .task.is-done .task-check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .task-body { flex: 1 1 auto; min-width: 0; }
+  .task-title { font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+  .task.is-done .task-title { color: var(--muted); text-decoration: line-through; }
+  .task-meta { font-size: 11.5px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
+  .task.is-overdue .task-meta { color: var(--danger); }
+  .group-label { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; margin: 10px 0 0; }
+  .minutes-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .minutes-row label { font-size: 12px; color: var(--muted); }
+  .minutes-row input { width: 96px; }
+  .quick-add { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border); }
+  .quick-add input[type="text"] { flex: 1 1 200px; min-width: 140px; }
+  .quick-add input[type="number"] { width: 82px; }
+  .quick-add input[type="date"] { width: 140px; }
+  .quick-add select { width: auto; min-width: 90px; max-width: 160px; }
+
+  .goal-topic { font-size: 20px; font-weight: 650; margin-top: 2px; overflow-wrap: anywhere; }
+  .goal-outcome { font-size: 13px; color: var(--muted); margin-top: 5px; overflow-wrap: anywhere; }
+  .goal-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--faint); margin-top: 10px; }
+  .phase { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 11px 12px; margin-top: 10px; background: var(--bg); }
+  .phase.is-active { border-color: var(--accent-line); }
+  .phase-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .phase-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .phase-meta { font-size: 11px; color: var(--faint); margin-top: 3px; }
+  .phase-outcome { font-size: 11.5px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+
+  .radar { width: 100%; max-width: 380px; height: auto; margin: 0 auto; overflow: visible; }
+  .radar-ring, .radar-axis { fill: none; stroke: var(--border); stroke-width: 1; }
+  .radar-target { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .radar-current { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+  .radar-label { font: 11px var(--sans); fill: var(--muted); }
+  .legend { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--faint); justify-content: center; margin-top: 2px; }
+  .legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--accent); }
+  .legend i.dash { border-top: 2px dashed var(--muted); }
+  .skill-item { border-top: 1px solid var(--border); padding: 12px 0; }
+  .skill-item:first-child { border-top: 0; }
+  .skill-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .skill-head strong { font-size: 13px; }
+  .gap-pill { font-size: 10.5px; color: var(--faint); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .gap-pill.is-gap { color: var(--warning); border-color: rgba(245, 184, 73, .4); }
+  .skill-levels { display: flex; align-items: center; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+  .skill-levels label { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .skill-levels select { width: auto; min-width: 108px; }
+  .skill-item input[type="text"] { font-size: 12px; }
+  .skill-item .mini-btn { float: right; margin-top: 4px; }
+  .gap-row { display: grid; grid-template-columns: minmax(70px, 1fr) minmax(40px, 1.5fr) auto; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); font-size: 12px; }
+  .gap-row:first-child { border-top: 0; }
+  .gap-track { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .gap-track > i { display: block; height: 100%; background: var(--warning); border-radius: 999px; }
+
+  .heatmap-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+  .heatmap-grid .wd { font-size: 10px; color: var(--faint); text-align: center; }
+  .heat { aspect-ratio: 1 / 1; border-radius: 5px; }
+  .heat-0 { background: var(--heat-0); } .heat-1 { background: var(--heat-1); }
+  .heat-2 { background: var(--heat-2); } .heat-3 { background: var(--heat-3); } .heat-4 { background: var(--heat-4); }
+  .heat.is-future { opacity: .35; }
+  .heat.is-today { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+  .note-row { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; }
+  .note-row:first-child { border-top: 0; }
+  .note-row .mono { color: var(--faint); flex: none; }
+  .review-form { display: grid; gap: 12px; }
+  .focus-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  pre#md-preview { margin: 10px 0 0; padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow: auto; }
+
+  .onboard { max-width: 760px; margin: 24px auto; display: grid; gap: 12px; }
+  .onboard-hero { padding: 24px; text-align: center; }
+  .eyebrow { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  .onboard-hero h2 { font-size: 22px; margin: 8px 0 6px; }
+  .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tpl { text-align: left; padding: 16px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius); color: var(--text); }
+  .tpl:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+  .tpl strong { font-size: 14px; display: block; }
+  .tpl small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 4px; line-height: 1.5; }
+  .tpl .meta { display: block; color: var(--faint); font-size: 10.5px; margin-top: 8px; font-family: var(--mono); }
+  .data-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 12px; }
+  .data-row:first-child { border-top: 0; }
+  .data-row span:last-child { color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+  .data-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+  dialog.dlg { width: min(440px, calc(100vw - 32px)); max-width: none; padding: 0; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+  dialog.dlg::backdrop { background: rgba(0, 0, 0, .55); }
+  .dlg-form { padding: 18px; display: grid; gap: 12px; }
+  .dlg h3 { font-size: 15px; padding: 16px 18px 0; }
+  .dlg-body { font-size: 12.5px; color: var(--muted); padding: 12px 18px 4px; line-height: 1.6; }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px 18px; }
+  .counter { font-size: 11px; color: var(--faint); font-family: var(--mono); }
+  .row-between { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 12px); background: var(--surface-3); color: var(--text); border: 1px solid var(--border-strong); border-radius: 999px; padding: 8px 16px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; z-index: 100; max-width: calc(100vw - 32px); text-align: center; }
+  .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 720px) {
+    body { padding: 12px 12px calc(78px + env(safe-area-inset-bottom)); }
+    .appbar { gap: 8px; margin-bottom: 12px; }
+    .tabs { display: none; }
+    .brand h1 { font-size: 16px; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .bottom-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface); border-top: 1px solid var(--border); padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); }
+    .bottom-nav a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; font-size: 10px; color: var(--muted); text-decoration: none; }
+    .bottom-nav a.is-active { color: var(--accent); font-weight: 600; }
+    .bottom-nav svg { width: 18px; height: 18px; }
+    .template-grid { grid-template-columns: 1fr; }
+    .focus-grid { grid-template-columns: 1fr; }
+    .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
+  }
+  @media (max-width: 480px) {
+    .stats-3 { gap: 8px; }
+    .stat { padding: 11px 10px; }
+    .stat-value { font-size: 20px; }
+    .stat-value .unit { font-size: 10.5px; }
+    .stat-label, .stat-foot { font-size: 10.5px; }
+    .stats-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .quick-add input[type="date"] { width: 100%; }
+    .card { padding: 13px; }
+    .onboard { margin-top: 8px; }
+  }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <header class="appbar">
+      <a class="back" href="../../index.html" target="_top" aria-label="返回工具集"><span class="arrow">←</span> 工具集</a>
+      <div class="brand"><h1>学习工作台</h1><p>定目标 · 拆阶段 · 每日打卡 · 每周复盘</p></div>
+      <nav class="tabs" aria-label="视图切换">
+        <a class="tab" href="#/today" data-tab="today">今日</a>
+        <a class="tab" href="#/plan" data-tab="plan">计划</a>
+        <a class="tab" href="#/mastery" data-tab="mastery">掌握度</a>
+        <a class="tab" href="#/review" data-tab="review">复盘</a>
+      </nav>
+      <a class="icon-btn" href="#/settings" data-tab="settings" aria-label="设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-2.8-2.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3v-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.4 7.1 7.2 4.3l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10.2 3.1V3h4v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 2.8 2.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4h-.2a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+      </a>
+    </header>
+    <main id="view" class="view" aria-live="polite"></main>
+  </div>
+  <input type="file" id="import-file" accept="application/json,.json" hidden aria-label="选择 JSON 备份文件">
+  <nav class="bottom-nav" aria-label="底部导航">
+    <a href="#/today" data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4m8-4v4M3 10h18"/></svg>今日</a>
+    <a href="#/plan" data-tab="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>计划</a>
+    <a href="#/mastery" data-tab="mastery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 9 5-9 13L3 8z"/><path d="M3 8h18M12 3v18"/></svg>掌握度</a>
+    <a href="#/review" data-tab="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>复盘</a>
+    <a href="#/settings" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>设置</a>
+  </nav>
+  <div id="dialog-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script>
+(function () {
+'use strict';
+
+/* ========== 常量与工具 ========== */
+const KEY = 'toolbox-study-desk-v1';
+const SCHEMA_VERSION = 1;
+const VIEWS = ['today', 'plan', 'mastery', 'review', 'settings'];
+const TYPES = { study: '学习', practice: '练习', output: '输出', reading: '阅读' };
+const LEVELS = ['未接触', '了解', '会用', '熟练', '能教别人'];
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>';
+
+let state = null;
+let rawBackup = null;
+let loadWarning = '';
+let saveTimer = null;
+let toastTimer = null;
+let planFilter = 'week';
+let reviewWeekStart = null;
+let reviewDraft = null;
+let lastView = null;
+
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+function str(v) { return v == null ? '' : String(v).trim(); }
+function isDate(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(s + 'T00:00:00').getTime()); }
+function num(v, fallback) { const n = Number(v); return Number.isFinite(n) ? n : fallback; }
+function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+function uid() { return window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function fmtDate(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function parseDate(s) { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function today() { return fmtDate(new Date()); }
+function addDays(s, n) { const d = parseDate(s); d.setDate(d.getDate() + n); return fmtDate(d); }
+function mondayOf(s) { const d = parseDate(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return fmtDate(d); }
+function diffDays(from, to) { return Math.round((parseDate(to) - parseDate(from)) / 86400000); }
+function inRange(date, start, end) { return !!date && date >= start && date <= end; }
+function shortDate(s) { return s ? s.slice(5) : '未设'; }
+function fmtMinutes(m) { m = Math.max(0, Math.round(num(m, 0))); const h = Math.floor(m / 60), r = m % 60; return h && r ? h + ' 小时 ' + r + ' 分' : h ? h + ' 小时' : r + ' 分钟'; }
+function fmtHours(m) { const h = Math.round(num(m, 0) / 6) / 10; return (h % 1 === 0 ? h.toFixed(0) : h.toFixed(1)) + ' h'; }
+function stamp(iso) { if (!iso) return '从未导出'; const d = new Date(iso); return Number.isNaN(d.getTime()) ? '未知' : fmtDate(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+
+/* ========== Store ========== */
+function emptyState() {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    profile: { weeklyMinutesTarget: 480, weekStartsOn: 1, theme: 'auto', lastExportAt: null },
+    goal: { topic: '', outcome: '', deadline: '', motivation: '' },
+    phases: [], tasks: [], checkins: [], skills: [], reviews: []
+  };
+}
+
+function normalizeState(data) {
+  const s = emptyState();
+  if (!data || typeof data !== 'object') return s;
+  if (data.profile && typeof data.profile === 'object') {
+    s.profile.weeklyMinutesTarget = clamp(Math.round(num(data.profile.weeklyMinutesTarget, 480)), 30, 6000);
+    s.profile.theme = ['auto', 'light', 'dark'].includes(data.profile.theme) ? data.profile.theme : 'auto';
+    s.profile.lastExportAt = typeof data.profile.lastExportAt === 'string' ? data.profile.lastExportAt : null;
+  }
+  const g = data.goal || {};
+  s.goal = { topic: str(g.topic), outcome: str(g.outcome), deadline: isDate(g.deadline) ? g.deadline : '', motivation: str(g.motivation) };
+  s.phases = (Array.isArray(data.phases) ? data.phases : []).map(p => ({
+    id: str(p.id) || uid(), title: str(p.title),
+    startDate: isDate(p.startDate) ? p.startDate : '', endDate: isDate(p.endDate) ? p.endDate : '',
+    outcome: str(p.outcome)
+  })).filter(p => p.title).slice(0, 30);
+  s.tasks = (Array.isArray(data.tasks) ? data.tasks : []).map(t => ({
+    id: str(t.id) || uid(), phaseId: t.phaseId ? str(t.phaseId) : null, title: str(t.title),
+    type: TYPES[t.type] ? t.type : 'study', estimate: clamp(Math.round(num(t.estimate, 0)), 0, 1440),
+    dueDate: isDate(t.dueDate) ? t.dueDate : '',
+    status: ['todo', 'done', 'skipped'].includes(t.status) ? t.status : 'todo',
+    doneAt: isDate(t.doneAt) ? t.doneAt : null, note: str(t.note)
+  })).filter(t => t.title).slice(0, 500);
+  s.checkins = (Array.isArray(data.checkins) ? data.checkins : []).map(c => ({
+    date: isDate(c.date) ? c.date : '', minutes: clamp(Math.round(num(c.minutes, 0)), 0, 1440),
+    note: str(c.note).slice(0, 140), taskIds: Array.isArray(c.taskIds) ? c.taskIds.map(String) : []
+  })).filter(c => c.date).slice(0, 2000);
+  s.skills = (Array.isArray(data.skills) ? data.skills : []).map(k => ({
+    id: str(k.id) || uid(), name: str(k.name), current: clamp(Math.round(num(k.current, 1)), 1, 5),
+    target: clamp(Math.round(num(k.target, 3)), 1, 5), evidence: str(k.evidence)
+  })).filter(k => k.name).slice(0, 20);
+  s.reviews = (Array.isArray(data.reviews) ? data.reviews : []).map(r => ({
+    weekStart: isDate(r.weekStart) ? r.weekStart : '', doneRate: clamp(num(r.doneRate, 0), 0, 1),
+    checkinDays: clamp(Math.round(num(r.checkinDays, 0)), 0, 7), minutes: clamp(Math.round(num(r.minutes, 0)), 0, 10080),
+    outputTasks: clamp(Math.round(num(r.outputTasks, 0)), 0, 500), noteCount: clamp(Math.round(num(r.noteCount, 0)), 0, 500),
+    blockers: str(r.blockers), nextFocus: Array.isArray(r.nextFocus) ? r.nextFocus.map(str).slice(0, 3) : ['', '', '']
+  })).filter(r => r.weekStart).slice(0, 200);
+  return s;
+}
+
+function loadState() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { loadWarning = '浏览器禁用了本地存储，本次修改无法保存。'; return null; }
+  if (!raw) return null;
+  try {
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') throw new Error('bad shape');
+    const version = Math.round(num(data.schemaVersion, 1));
+    if (version > SCHEMA_VERSION) { rawBackup = raw; loadWarning = '本地数据版本 v' + version + ' 高于当前工具 v' + SCHEMA_VERSION + '，已保留原始数据。'; return null; }
+    if (version < 1) throw new Error('old version');
+    return normalizeState(data);
+  } catch (e) {
+    rawBackup = raw;
+    loadWarning = '本地数据无法读取，已保留原始内容。';
+    return null;
+  }
+}
+
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  if (!state) return;
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (e) { toast('保存失败：浏览器存储空间可能已满'); }
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('is-on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('is-on'), 2200);
+}
+
+/* ========== 模板 ========== */
+function tPhase(title, startDate, endDate, outcome) { return { id: uid(), title, startDate, endDate, outcome }; }
+function tTask(phaseId, title, type, estimate, dueDate) { return { id: uid(), phaseId, title, type, estimate, dueDate, status: 'todo', doneAt: null, note: '' }; }
+function tSkill(name, current, target, evidence) { return { id: uid(), name, current, target, evidence }; }
+
+function buildTemplate(id) {
+  const s = emptyState();
+  const base = mondayOf(today());
+  if (id === 'frontend') {
+    s.goal = { topic: '前端进阶', outcome: '能独立完成一个可上线的中后台项目', deadline: addDays(base, 84), motivation: '把零散的项目经验系统化，补上工程化与性能短板' };
+    const p1 = tPhase('语言内功与基础补强', base, addDays(base, 20), '能手写 Promise、防抖节流与常用工具函数');
+    const p2 = tPhase('框架与状态管理', addDays(base, 21), addDays(base, 41), '能独立完成一个中等复杂度的业务页面');
+    const p3 = tPhase('工程化与性能优化', addDays(base, 42), addDays(base, 62), '搭好构建、CI 与监控链路，并完成一次性能优化');
+    s.phases = [p1, p2, p3];
+    s.tasks = [
+      tTask(p1.id, '复盘最近一个项目的技术难点', 'reading', 60, addDays(base, 2)),
+      tTask(p1.id, '手写 Promise 与异步工具函数', 'practice', 180, addDays(base, 5)),
+      tTask(p1.id, '整理事件循环与闭包笔记', 'study', 90, addDays(base, 8)),
+      tTask(p1.id, '输出：语言基础查漏补缺清单', 'output', 120, addDays(base, 18)),
+      tTask(p2.id, '完成列表页 + 详情页完整 CRUD', 'practice', 240, addDays(base, 25)),
+      tTask(p2.id, '梳理状态管理方案并做对比笔记', 'study', 90, addDays(base, 28)),
+      tTask(p2.id, '输出：可运行的中后台 demo 仓库', 'output', 300, addDays(base, 40)),
+      tTask(p3.id, '搭建 ESLint + Prettier + CI 流水线', 'practice', 180, addDays(base, 46)),
+      tTask(p3.id, '做一次首屏性能分析与优化', 'practice', 180, addDays(base, 52)),
+      tTask(p3.id, '输出：工程化与性能优化总结', 'output', 120, addDays(base, 60))
+    ];
+    s.skills = [tSkill('JavaScript / TS', 4, 5, '用 TS 做过业务项目'), tSkill('框架', 4, 5, 'Vue 3 + Pinia 项目经验'), tSkill('工程化', 2, 4, '会配基础 Vite'), tSkill('浏览器与网络', 3, 4, '了解缓存与 HTTP'), tSkill('可视化 / Node', 2, 3, '写过简单 Node 脚本'), tSkill('AI 应用', 1, 3, '')];
+  } else if (id === 'ai') {
+    s.goal = { topic: 'AI 应用开发', outcome: '能独立做一个 RAG 小工具', deadline: addDays(base, 63), motivation: '把前端经验延伸到 AI 应用层' };
+    const p1 = tPhase('补齐检索与向量基础', base, addDays(base, 20), '跑通一个可检索的本地知识库 demo');
+    const p2 = tPhase('RAG 链路与效果调优', addDays(base, 21), addDays(base, 41), '能解释并调优召回、重排与提示词');
+    const p3 = tPhase('产品化与评测', addDays(base, 42), addDays(base, 56), '输出一个可演示、可评测的 RAG 应用');
+    s.phases = [p1, p2, p3];
+    s.tasks = [
+      tTask(p1.id, '通读一遍向量与 Embedding 基础', 'reading', 90, addDays(base, 2)),
+      tTask(p1.id, '搭一个本地向量库并写入文档', 'practice', 180, addDays(base, 5)),
+      tTask(p1.id, '对比三种切分策略的召回效果', 'practice', 150, addDays(base, 10)),
+      tTask(p1.id, '输出：可检索的知识库 demo', 'output', 180, addDays(base, 18)),
+      tTask(p2.id, '串起检索 → 重排 → 生成链路', 'practice', 240, addDays(base, 25)),
+      tTask(p2.id, '整理提示词模板与踩坑记录', 'study', 90, addDays(base, 30)),
+      tTask(p2.id, '输出：一份 RAG 链路说明文档', 'output', 120, addDays(base, 40)),
+      tTask(p3.id, '做一个最小可用界面', 'practice', 240, addDays(base, 47)),
+      tTask(p3.id, '设计 10 个评测问题并跑分', 'practice', 120, addDays(base, 51)),
+      tTask(p3.id, '输出：可演示的 RAG 应用', 'output', 180, addDays(base, 55))
+    ];
+    s.skills = [tSkill('JavaScript / TS', 4, 4, '前端主力语言'), tSkill('框架', 4, 4, 'Vue 3 / React 都用过'), tSkill('工程化', 3, 4, 'Vite + CI 基础'), tSkill('浏览器与网络', 3, 3, 'HTTP / 缓存'), tSkill('可视化 / Node', 3, 4, '写过 Node 服务'), tSkill('AI 应用', 1, 4, '')];
+  } else if (id === 'english') {
+    s.goal = { topic: '英语听说与阅读', outcome: '能无字幕看技术演讲并做一次英文分享', deadline: addDays(base, 84), motivation: '能直接读一手资料、开口表达想法' };
+    const p1 = tPhase('输入积累', base, addDays(base, 20), '每天有可记录的听力与阅读输入');
+    const p2 = tPhase('输出练习', addDays(base, 21), addDays(base, 41), '能就熟悉话题做 3 分钟口头表达');
+    const p3 = tPhase('场景实战', addDays(base, 42), addDays(base, 62), '完成一次英文技术分享');
+    s.phases = [p1, p2, p3];
+    s.tasks = [
+      tTask(p1.id, '精听一段 5 分钟技术演讲', 'practice', 60, addDays(base, 2)),
+      tTask(p1.id, '读一篇英文技术文章并记词', 'reading', 45, addDays(base, 5)),
+      tTask(p1.id, '整理高频表达 20 条', 'study', 60, addDays(base, 12)),
+      tTask(p1.id, '输出：第一周听力阅读清单', 'output', 60, addDays(base, 18)),
+      tTask(p2.id, '跟读并录音 3 分钟', 'practice', 60, addDays(base, 25)),
+      tTask(p2.id, '用英文复述一篇文章', 'practice', 60, addDays(base, 32)),
+      tTask(p2.id, '输出：3 分钟英文自我介绍稿', 'output', 90, addDays(base, 40)),
+      tTask(p3.id, '写一篇英文技术短文', 'practice', 120, addDays(base, 47)),
+      tTask(p3.id, '模拟一次英文分享并录音复盘', 'practice', 120, addDays(base, 54)),
+      tTask(p3.id, '输出：正式英文分享一次', 'output', 150, addDays(base, 60))
+    ];
+    s.skills = [tSkill('听力', 2, 4, ''), tSkill('口语', 1, 4, ''), tSkill('阅读', 3, 4, '能读英文文档'), tSkill('写作', 2, 3, ''), tSkill('词汇', 3, 4, ''), tSkill('语法', 2, 3, '')];
+  }
+  return s;
+}
+
+function applyTemplate(id) {
+  state = buildTemplate(id);
+  saveNow();
+  reviewWeekStart = null;
+  if (location.hash === '#/today') render(); else location.hash = '#/today';
+  toast(id === 'blank' ? '已创建空白工作台' : '模板已应用，可在「计划」里调整');
+}
+
+/* ========== 选择器与派生数据 ========== */
+function getCheckin(date) { return state.checkins.find(c => c.date === date) || null; }
+function ensureCheckin(date) {
+  let c = getCheckin(date);
+  if (!c) { c = { date, minutes: 0, note: '', taskIds: [] }; state.checkins.push(c); }
+  return c;
+}
+function cleanupCheckin(date) {
+  const c = getCheckin(date);
+  if (c && !c.minutes && !c.note && !(c.taskIds || []).length) state.checkins = state.checkins.filter(x => x !== c);
+}
+function minutesOn(date) { const c = getCheckin(date); return c ? c.minutes : 0; }
+function dailyTarget() { return Math.max(1, Math.round(state.profile.weeklyMinutesTarget / 7)); }
+function streakDays() {
+  const set = new Set(state.checkins.map(c => c.date));
+  let cursor = today();
+  if (!set.has(cursor)) cursor = addDays(cursor, -1);
+  let n = 0;
+  while (set.has(cursor)) { n++; cursor = addDays(cursor, -1); }
+  return n;
+}
+function weekStats(ws) {
+  const we = addDays(ws, 6);
+  const dueTasks = state.tasks.filter(t => inRange(t.dueDate, ws, we) && t.status !== 'skipped');
+  const doneTasks = dueTasks.filter(t => t.status === 'done');
+  const checkins = state.checkins.filter(c => inRange(c.date, ws, we));
+  const notes = checkins.filter(c => c.note.trim());
+  const outputDone = state.tasks.filter(t => t.type === 'output' && t.status === 'done' && inRange(t.doneAt, ws, we));
+  return {
+    dueTasks, doneTasks, checkins, notes, outputDone, checkinDays: checkins.length,
+    minutes: checkins.reduce((sum, c) => sum + c.minutes, 0),
+    rate: dueTasks.length ? doneTasks.length / dueTasks.length : 0
+  };
+}
+function nextPhaseDeadline() {
+  const t = today();
+  return state.phases.filter(p => p.endDate && p.endDate >= t).sort((a, b) => a.endDate.localeCompare(b.endDate))[0] || null;
+}
+function activePhase() {
+  const t = today();
+  return state.phases.find(p => inRange(t, p.startDate, p.endDate))
+    || state.phases.find(p => p.startDate && p.startDate > t)
+    || state.phases[state.phases.length - 1] || null;
+}
+function todayTaskList() {
+  const t = today();
+  return state.tasks.filter(x => x.status !== 'skipped' && x.dueDate && x.dueDate <= t);
+}
+function findTask(id) { return state.tasks.find(t => t.id === id) || null; }
+function findSkill(id) { return state.skills.find(s => s.id === id) || null; }
+function toggleTaskDone(task) {
+  if (task.status === 'done') {
+    const date = task.doneAt || today();
+    const c = getCheckin(date);
+    if (c) {
+      c.taskIds = (c.taskIds || []).filter(id => id !== task.id);
+      c.minutes = Math.max(0, c.minutes - task.estimate);
+      cleanupCheckin(date);
+    }
+    task.status = 'todo'; task.doneAt = null;
+  } else {
+    task.status = 'done'; task.doneAt = today();
+    const c = ensureCheckin(today());
+    if (!(c.taskIds || []).includes(task.id)) { c.taskIds = c.taskIds || []; c.taskIds.push(task.id); c.minutes += task.estimate; }
+  }
+  save(); render();
+}
+
+/* ========== 手写图表 ========== */
+function ringSvg(minutes, target) {
+  const r = 60, c = 2 * Math.PI * r, pct = clamp(minutes / target, 0, 1);
+  return '<div class="ring-wrap"><svg class="ring" viewBox="0 0 154 154" role="img" aria-label="今日目标完成 ' + Math.round(pct * 100) + '%">' +
+    '<circle class="ring-track" cx="77" cy="77" r="' + r + '"/>' +
+    '<circle class="ring-fill" cx="77" cy="77" r="' + r + '" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - pct)).toFixed(1) + '" transform="rotate(-90 77 77)"/>' +
+    '</svg><div class="ring-center"><strong>' + minutes + '</strong><span>/ ' + target + ' 分钟</span></div></div>';
+}
+function rhythmHtml(ws) {
+  const target = dailyTarget(), t = today();
+  let html = '<div class="rhythm">';
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(ws, i), m = minutesOn(date);
+    const pct = m ? clamp(Math.round(m / target * 100), 8, 100) : 0;
+    const cls = [date === t ? 'is-today' : '', date > t ? 'is-future' : '', !m && date <= t ? 'is-empty' : ''].join(' ');
+    html += '<div class="rhythm-day ' + cls + '" title="' + date + ' · ' + m + ' 分钟">' +
+      '<div class="rhythm-track"><div class="rhythm-fill" style="height:' + pct + '%"></div></div>' +
+      '<span class="rhythm-label">' + '一二三四五六日'[i] + '</span></div>';
+  }
+  return html + '</div>';
+}
+function wrapLabel(name) { return name.length <= 4 ? [name] : [name.slice(0, Math.ceil(name.length / 2)), name.slice(Math.ceil(name.length / 2))]; }
+function radarSvg(skills) {
+  const n = skills.length, cx = 180, cy = 150, R = 92;
+  const angle = i => -Math.PI / 2 + i * Math.PI * 2 / n;
+  const point = (i, v) => [cx + Math.cos(angle(i)) * R * v / 5, cy + Math.sin(angle(i)) * R * v / 5];
+  const poly = vals => vals.map((v, i) => point(i, v).map(x => x.toFixed(1)).join(',')).join(' ');
+  let rings = '', axes = '', labels = '';
+  for (let lvl = 1; lvl <= 5; lvl++) rings += '<polygon class="radar-ring" points="' + poly(skills.map(() => lvl)) + '"/>';
+  skills.forEach((s, i) => {
+    const end = point(i, 5), lp = point(i, 5.95);
+    axes += '<line class="radar-axis" x1="' + cx + '" y1="' + cy + '" x2="' + end[0].toFixed(1) + '" y2="' + end[1].toFixed(1) + '"/>';
+    const anchor = Math.abs(lp[0] - cx) < 3 ? 'middle' : (lp[0] > cx ? 'start' : 'end');
+    const lines = wrapLabel(s.name);
+    labels += '<text class="radar-label" x="' + lp[0].toFixed(1) + '" y="' + (lp[1] - (lines.length - 1) * 6 + 4).toFixed(1) + '" text-anchor="' + anchor + '">' +
+      lines.map((ln, j) => '<tspan x="' + lp[0].toFixed(1) + '" dy="' + (j === 0 ? 0 : 12) + '">' + esc(ln) + '</tspan>').join('') + '</text>';
+  });
+  return '<svg class="radar" viewBox="0 0 360 300" role="img" aria-label="掌握度雷达图">' + rings + axes +
+    '<polygon class="radar-target" points="' + poly(skills.map(s => s.target)) + '"/>' +
+    '<polygon class="radar-current" points="' + poly(skills.map(s => s.current)) + '"/>' + labels + '</svg>';
+}
+function heatmapHtml(ws, target) {
+  let head = '<div class="heatmap-grid">' + '一二三四五六日'.split('').map(d => '<span class="wd">' + d + '</span>').join('');
+  let cells = '';
+  for (let w = 3; w >= 0; w--) {
+    const week = addDays(ws, -7 * w);
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(week, i), m = minutesOn(date);
+      const level = !m ? 0 : m < 30 ? 1 : m < 90 ? 2 : m < target ? 3 : 4;
+      cells += '<span class="heat heat-' + level + (date > today() ? ' is-future' : '') + (date === today() ? ' is-today' : '') + '" title="' + date + ' · ' + m + ' 分钟"></span>';
+    }
+  }
+  return head + cells + '</div>';
+}
+
+/* ========== 渲染片段 ========== */
+const TEMPLATES = [
+  { id: 'frontend', name: '前端进阶', desc: '补语言内功、框架与工程化，产出一个可上线项目', meta: '3 阶段 · 10 任务 · 6 维度' },
+  { id: 'ai', name: 'AI 应用开发', desc: '从向量检索到 RAG 链路，做一个可演示的小工具', meta: '3 阶段 · 10 任务 · 6 维度' },
+  { id: 'english', name: '英语听说与阅读', desc: '从输入积累到英文分享，每天 30–60 分钟', meta: '3 阶段 · 10 任务 · 6 维度' },
+  { id: 'blank', name: '空白开始', desc: '只创建工作台，目标和阶段自己填', meta: '从零开始' }
+];
+
+function statCard(label, value, unit, foot) {
+  return '<article class="card stat"><div class="stat-label">' + esc(label) + '</div>' +
+    '<div class="stat-value">' + esc(value) + (unit ? '<span class="unit">' + esc(unit) + '</span>' : '') + '</div>' +
+    '<div class="stat-foot">' + esc(foot) + '</div></article>';
+}
+function typeOptions(selected) {
+  return Object.keys(TYPES).map(k => '<option value="' + k + '"' + (k === selected ? ' selected' : '') + '>' + TYPES[k] + '</option>').join('');
+}
+function phaseOptions(selected, withNone) {
+  return (withNone ? '<option value="">无阶段</option>' : '') +
+    state.phases.map(p => '<option value="' + p.id + '"' + (p.id === selected ? ' selected' : '') + '>' + esc(p.title) + '</option>').join('');
+}
+function levelOptions(selected) {
+  return LEVELS.map((name, i) => '<option value="' + (i + 1) + '"' + (i + 1 === selected ? ' selected' : '') + '>' + (i + 1) + ' · ' + name + '</option>').join('');
+}
+function renderTask(task, opts) {
+  opts = opts || {};
+  const t = today(), done = task.status === 'done', skipped = task.status === 'skipped';
+  const overdue = !done && !skipped && task.dueDate && task.dueDate < t;
+  const days = task.dueDate ? diffDays(t, task.dueDate) : null;
+  const dueText = !task.dueDate ? '未设截止' : days < 0 ? '逾期 ' + (-days) + ' 天' : days === 0 ? '今天到期' : days + ' 天后';
+  const phase = opts.showPhase ? state.phases.find(p => p.id === task.phaseId) : null;
+  const meta = [dueText, task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : ''].filter(Boolean).join(' · ');
+  let actions = '';
+  if (skipped) actions += '<button type="button" class="mini-btn" data-action="restore-task" data-id="' + task.id + '">恢复</button>';
+  else if (opts.showSkip && !done) actions += '<button type="button" class="mini-btn" data-action="skip-task" data-id="' + task.id + '" aria-label="跳过：' + esc(task.title) + '">跳过</button>';
+  if (overdue && opts.showPostpone) actions += '<button type="button" class="mini-btn" data-action="postpone-task" data-id="' + task.id + '">顺延</button>';
+  if (opts.showDelete) actions += '<button type="button" class="mini-btn danger" data-action="delete-task" data-id="' + task.id + '" aria-label="删除任务：' + esc(task.title) + '">删除</button>';
+  return '<div class="task ' + (done ? 'is-done ' : '') + (overdue ? 'is-overdue' : '') + '">' +
+    '<button type="button" class="task-check" data-action="toggle-task" data-id="' + task.id + '" aria-pressed="' + done + '" aria-label="' + (done ? '取消完成：' : '标记完成：') + esc(task.title) + '">' + CHECK + '</button>' +
+    '<div class="task-body"><div class="task-title">' + esc(task.title) + '<span class="tag tag-' + task.type + '">' + TYPES[task.type] + '</span>' +
+    (skipped ? '<span class="tag tag-reading">已跳过</span>' : '') + '</div><div class="task-meta">' + esc(meta) + '</div></div>' + actions + '</div>';
+}
+function quickAddForm(kind) {
+  const ph = activePhase(), isPlan = kind === 'plan';
+  return '<form class="quick-add" data-form="quick-task" data-kind="' + kind + '">' +
+    '<input type="text" name="title" maxlength="80" placeholder="输入任务标题，如：整理 RAG 链路笔记" required aria-label="任务标题">' +
+    '<select name="type" aria-label="任务类型">' + typeOptions('study') + '</select>' +
+    '<input type="number" name="estimate" min="0" max="600" step="10" value="30" aria-label="预计分钟">' +
+    (isPlan ? '<input type="date" name="dueDate" value="' + today() + '" aria-label="截止日期">' : '<input type="hidden" name="dueDate" value="' + today() + '">') +
+    (isPlan ? '<select name="phaseId" aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', true) + '</select>' : '<input type="hidden" name="phaseId" value="' + (ph ? ph.id : '') + '">') +
+    '<button type="submit" class="btn btn-primary">添加</button></form>';
+}
+
+/* ========== 视图：首次使用 ========== */
+function viewOnboarding() {
+  const cards = TEMPLATES.map(t =>
+    '<button type="button" class="tpl" data-action="use-template" data-id="' + t.id + '">' +
+    '<strong>' + esc(t.name) + '</strong><small>' + esc(t.desc) + '</small><span class="meta">' + esc(t.meta) + '</span></button>').join('');
+  return '<section class="onboard"><div class="card onboard-hero"><span class="eyebrow">首次使用</span>' +
+    '<h2>先选一套学习模板</h2><p class="muted">模板会生成目标、阶段、任务和掌握度维度，之后都能改。所有数据只保存在这台设备的浏览器里。</p>' +
+    (loadWarning ? '<div class="warn-box" style="margin-top:12px">' + esc(loadWarning) +
+      (rawBackup ? ' <button type="button" class="link-btn" data-action="export-raw">导出原始数据</button>' : '') + '</div>' : '') +
+    '</div><div class="template-grid">' + cards + '</div>' +
+    '<p class="hint" style="text-align:center;margin-top:16px">已有 JSON 备份？<button type="button" class="link-btn" data-action="import-json">导入恢复</button></p></section>';
+}
+
+/* ========== 视图：今日 ========== */
+function viewToday() {
+  const t = today(), ws = mondayOf(t), target = state.profile.weeklyMinutesTarget;
+  const c = getCheckin(t), minutes = c ? c.minutes : 0;
+  const wk = weekStats(ws), daily = dailyTarget();
+  const phase = nextPhaseDeadline(), left = phase ? diffDays(t, phase.endDate) : null;
+  const tasks = todayTaskList();
+  const pending = tasks.filter(x => x.status === 'todo');
+  const overdue = pending.filter(x => x.dueDate < t);
+  const dueToday = pending.filter(x => x.dueDate === t);
+  const doneToday = tasks.filter(x => x.status === 'done' && x.doneAt === t);
+  let taskHtml = '';
+  if (overdue.length) taskHtml += '<div class="group-label">逾期 · 建议先处理</div>' + overdue.map(x => renderTask(x, { showSkip: true, showPostpone: true })).join('');
+  if (dueToday.length) taskHtml += '<div class="group-label">今天到期</div>' + dueToday.map(x => renderTask(x, { showSkip: true })).join('');
+  if (doneToday.length) taskHtml += '<div class="group-label">今天已完成 ' + doneToday.length + '</div>' + doneToday.map(x => renderTask(x, {})).join('');
+  if (!taskHtml) taskHtml = '<div class="empty">今天没有到期任务。<br>可以在下面快速添加，或去「计划」里安排本周任务。</div>';
+
+  return '<section class="stack">' +
+    '<div class="stats stats-3">' +
+      statCard('连续打卡', String(streakDays()), '天', streakDays() ? '断签只重置当前连击，历史不清零' : '完成一个任务就开始') +
+      statCard('本周学习', fmtHours(wk.minutes), '/ ' + fmtHours(target), wk.minutes >= target ? '已达成本周目标' : '还差 ' + fmtMinutes(target - wk.minutes)) +
+      statCard('距阶段截止', left == null ? '—' : String(left), left == null ? '' : '天', phase ? phase.title : '还没有设置阶段') +
+    '</div>' +
+    '<div class="grid-2">' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">今日目标</div><div class="card-sub">本周目标均摊到每天</div></div><span class="pill">' + wk.checkinDays + '/7 天</span></div>' +
+        ringSvg(minutes, daily) + '<p class="ring-hint">' + (minutes >= daily ? '今日目标已完成，继续保持' : '还差 ' + fmtMinutes(daily - minutes)) + '</p></article>' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">本周节奏</div><div class="card-sub">' + shortDate(ws) + ' ~ ' + shortDate(addDays(ws, 6)) + ' · ' + fmtHours(wk.minutes) + ' / ' + fmtHours(target) + '</div></div></div>' +
+        rhythmHtml(ws) + (wk.checkinDays ? '' : '<p class="hint" style="margin-top:12px">本周还没有打卡记录。</p>') + '</article>' +
+    '</div>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">今日任务</div><div class="card-sub">' + pending.length + ' 个待完成 · ' + doneToday.length + ' 个今天已完成</div></div>' +
+      (overdue.length ? '<button type="button" class="btn btn-ghost" data-action="postpone-all">顺延全部逾期</button>' : '') + '</div>' +
+      taskHtml +
+      '<div class="minutes-row"><label for="minutes-input">今日学习时长</label><input id="minutes-input" type="number" min="0" step="5" value="' + minutes + '" aria-label="今日学习时长（分钟）"><span class="hint">分钟</span>' +
+      '<button type="button" class="btn" data-action="save-minutes">保存修正</button></div>' +
+      '<p class="hint" style="margin-top:6px">勾选任务会自动累加预计时长，手动修正后以你填的值为准。</p>' + quickAddForm('today') + '</article>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">今日记录</div><div class="card-sub">今天学了什么、卡在哪</div></div><span class="counter" id="note-count">' + (c ? c.note.length : 0) + '/140</span></div>' +
+      '<textarea id="note-input" maxlength="140" placeholder="今天学了什么、卡在哪…" aria-label="今日记录">' + esc(c ? c.note : '') + '</textarea>' +
+      '<div class="row-between"><span class="hint">自动保存到本机</span><span class="hint" id="note-hint"></span></div></article>' +
+    '</section>';
+}
+
+/* ========== 视图：计划 ========== */
+function phaseCard(p) {
+  const tasks = state.tasks.filter(t => t.phaseId === p.id);
+  const done = tasks.filter(t => t.status === 'done').length;
+  const hasOutput = tasks.some(t => t.type === 'output' && t.status !== 'skipped');
+  const active = inRange(today(), p.startDate, p.endDate);
+  return '<div class="phase ' + (active ? 'is-active' : '') + '">' +
+    '<div class="phase-head"><div class="phase-title">' + esc(p.title) + (active ? '<span class="tag tag-active">进行中</span>' : '') + '</div>' +
+    '<button type="button" class="mini-btn danger" data-action="delete-phase" data-id="' + p.id + '" aria-label="删除阶段：' + esc(p.title) + '">删除</button></div>' +
+    '<div class="phase-meta">' + (p.startDate || '未设') + ' ~ ' + (p.endDate || '未设') + ' · 任务 ' + done + '/' + tasks.length + '</div>' +
+    '<p class="phase-outcome">阶段产出：' + (esc(p.outcome) || '未填写') + '</p>' +
+    (hasOutput ? '' : '<p class="warn-inline">本阶段还没有「输出」类任务，建议加一个可交付物。</p>') + '</div>';
+}
+function viewPlan() {
+  const g = state.goal, ws = mondayOf(today()), we = addDays(ws, 6);
+  const goalHtml = g.topic
+    ? '<h2 class="goal-topic">' + esc(g.topic) + '</h2><p class="goal-outcome">' + (esc(g.outcome) || '还没有写期望产出') + '</p>' +
+      '<div class="goal-meta"><span>截止 ' + (g.deadline ? esc(g.deadline) + ' · 剩 ' + Math.max(0, diffDays(today(), g.deadline)) + ' 天' : '未设置') + '</span>' +
+      (g.motivation ? '<span>动机：' + esc(g.motivation) + '</span>' : '') + '</div>'
+    : '<div class="empty">还没有设置学习目标。<button type="button" class="link-btn" data-action="edit-goal">现在设置</button></div>';
+  const phaseHtml = state.phases.length ? state.phases.map(phaseCard).join('')
+    : '<div class="empty">还没有阶段。一个阶段建议 2–4 周，并写清结束时的产出。</div>';
+  let tasks = state.tasks.filter(t => planFilter === 'all' || inRange(t.dueDate, ws, we) || (t.dueDate && t.dueDate < ws && t.status === 'todo'));
+  tasks = tasks.slice().sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+  const taskHtml = tasks.length ? tasks.map(t => renderTask(t, { showPhase: true, showDelete: true })).join('')
+    : '<div class="empty">' + (planFilter === 'week' ? '本周还没有任务，用下面的快速添加安排 3–5 个吧。' : '还没有任务。') + '</div>';
+  return '<section class="stack">' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">学习目标</div><div class="card-sub">一个主题，一个可交付产出</div></div>' +
+      '<button type="button" class="btn btn-ghost" data-action="edit-goal">' + (g.topic ? '编辑目标' : '设置目标') + '</button></div>' + goalHtml + '</article>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">阶段</div><div class="card-sub">每阶段 2–4 周，至少有一个输出任务</div></div>' +
+      '<button type="button" class="btn" data-action="add-phase">＋ 新增阶段</button></div>' + phaseHtml + '</article>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">任务</div><div class="card-sub">' + shortDate(ws) + ' ~ ' + shortDate(we) + ' · 共 ' + state.tasks.length + ' 个</div></div>' +
+      '<div class="seg"><button type="button" class="seg-btn ' + (planFilter === 'week' ? 'is-active' : '') + '" data-action="plan-filter" data-id="week">本周</button>' +
+      '<button type="button" class="seg-btn ' + (planFilter === 'all' ? 'is-active' : '') + '" data-action="plan-filter" data-id="all">全部</button></div></div>' +
+      taskHtml + quickAddForm('plan') + '</article>' +
+    '</section>';
+}
+
+/* ========== 视图：掌握度 ========== */
+function skillRow(s) {
+  const gap = Math.max(0, s.target - s.current);
+  return '<div class="skill-item"><div class="skill-head"><strong>' + esc(s.name) + '</strong>' +
+    '<span class="gap-pill ' + (gap ? 'is-gap' : '') + '">差距 ' + gap + '</span></div>' +
+    '<div class="skill-levels"><label>现状 <select data-action="skill-current" data-id="' + s.id + '" aria-label="' + esc(s.name) + ' 现状">' + levelOptions(s.current) + '</select></label>' +
+    '<span class="muted">→</span>' +
+    '<label>目标 <select data-action="skill-target" data-id="' + s.id + '" aria-label="' + esc(s.name) + ' 目标">' + levelOptions(s.target) + '</select></label></div>' +
+    '<input type="text" maxlength="100" data-action="skill-evidence" data-id="' + s.id + '" value="' + esc(s.evidence) + '" placeholder="证据：做过什么（自动保存）" aria-label="' + esc(s.name) + ' 的证据">' +
+    '<button type="button" class="mini-btn danger" data-action="delete-skill" data-id="' + s.id + '">删除维度</button></div>';
+}
+function viewMastery() {
+  const skills = state.skills;
+  const gaps = skills.slice().sort((a, b) => (b.target - b.current) - (a.target - a.current));
+  const radar = skills.length >= 3
+    ? radarSvg(skills) + '<div class="legend">实线：现状 <i></i>　虚线：目标 <i class="dash"></i></div>'
+    : '<div class="empty">至少添加 3 个维度才能画出雷达图。<br>当前已有 ' + skills.length + ' 个。</div>';
+  const gapHtml = gaps.length ? gaps.map(s => {
+    const gap = Math.max(0, s.target - s.current);
+    return '<div class="gap-row"><span>' + esc(s.name) + '</span><span class="gap-track"><i style="width:' + (gap / 4 * 100) + '%"></i></span>' +
+      '<span class="mono muted">' + s.current + ' → ' + s.target + '</span></div>';
+  }).join('') : '<div class="empty">还没有维度。</div>';
+  return '<section class="stack">' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">掌握度雷达</div><div class="card-sub">五级自评：' + LEVELS.join(' / ') + '</div></div>' +
+      '<span class="pill">' + skills.length + ' 个维度</span></div>' + radar + '</article>' +
+    '<div class="grid-2">' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">差距排序</div><div class="card-sub">目标 − 现状，从大到小</div></div></div>' + gapHtml + '</article>' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">维度与证据</div><div class="card-sub">改完自动保存，雷达图实时更新</div></div></div>' +
+        (skills.length ? skills.map(skillRow).join('') : '<div class="empty">还没有维度，用下面的输入框添加。</div>') +
+        '<form class="inline-form" data-form="add-skill" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)">' +
+        '<input type="text" name="name" maxlength="12" placeholder="新维度名称，如：性能优化" required aria-label="新维度名称">' +
+        '<button type="submit" class="btn btn-primary">添加维度</button></form></article>' +
+    '</div></section>';
+}
+
+/* ========== 视图：复盘 ========== */
+function ensureReviewDraft(ws) {
+  if (reviewWeekStart === ws && reviewDraft) return reviewDraft;
+  reviewWeekStart = ws;
+  const saved = state.reviews.find(r => r.weekStart === ws);
+  const focus = saved && Array.isArray(saved.nextFocus) ? saved.nextFocus.slice(0, 3) : [];
+  reviewDraft = { weekStart: ws, blockers: saved ? saved.blockers : '', nextFocus: [focus[0] || '', focus[1] || '', focus[2] || ''] };
+  return reviewDraft;
+}
+function buildReviewMarkdown(ws) {
+  const info = weekStats(ws), draft = ensureReviewDraft(ws), we = addDays(ws, 6);
+  const lines = [
+    '## ' + ws + ' ~ ' + we + ' 学习复盘',
+    '',
+    '- 任务完成：' + info.doneTasks.length + '/' + info.dueTasks.length + '（' + Math.round(info.rate * 100) + '%）',
+    '- 打卡：' + info.checkinDays + ' 天，累计 ' + fmtHours(info.minutes) + '（目标 ' + fmtHours(state.profile.weeklyMinutesTarget) + '）',
+    '- 输出任务：' + info.outputDone.length + ' 个',
+    '- 新增记录：' + info.notes.length + ' 条',
+    '- 最大卡点：' + (draft.blockers.trim() || '未填写'),
+    '- 下周重点：' + (draft.nextFocus.filter(Boolean).join('；') || '未填写'),
+    '',
+    '### 本周记录'
+  ];
+  if (info.notes.length) info.notes.forEach(c => lines.push('- ' + c.date.slice(5) + '：' + c.note.trim()));
+  else lines.push('- （暂无记录）');
+  return lines.join('\n');
+}
+function viewReview() {
+  const ws = ensureReviewDraft(reviewWeekStart || mondayOf(today())).weekStart;
+  const info = weekStats(ws), draft = reviewDraft;
+  const latest = mondayOf(today());
+  const nav = '<div class="seg"><button type="button" class="seg-btn" data-action="prev-week" aria-label="上一周">← 上周</button>' +
+    '<span class="pill">' + shortDate(ws) + ' ~ ' + shortDate(addDays(ws, 6)) + '</span>' +
+    '<button type="button" class="seg-btn" data-action="next-week" aria-label="下一周"' + (ws >= latest ? ' disabled style="opacity:.4;cursor:default"' : '') + '>下周 →</button></div>';
+  return '<section class="stack">' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">周复盘</div><div class="card-sub">自动统计 + 手动补充，最后生成 Markdown</div></div>' + nav + '</div>' +
+      '<div class="stats stats-4">' +
+        statCard('任务完成率', Math.round(info.rate * 100) + '%', '', info.doneTasks.length + '/' + info.dueTasks.length + ' 个任务') +
+        statCard('打卡天数', String(info.checkinDays), '天', '有记录的自然日') +
+        statCard('学习时长', fmtHours(info.minutes), '', '目标 ' + fmtHours(state.profile.weeklyMinutesTarget)) +
+        statCard('输出任务', String(info.outputDone.length), '个', '有可交付成果') +
+      '</div></article>' +
+    '<div class="grid-2">' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">最近 4 周</div><div class="card-sub">' + shortDate(addDays(ws, -21)) + ' ~ ' + shortDate(addDays(ws, 6)) + '</div></div></div>' +
+        heatmapHtml(ws, dailyTarget()) +
+        '<div class="row-between" style="margin-top:10px"><span class="hint">颜色越深，学习时长越长</span><span class="hint">少 ▢ ▢ ▢ ▢ 多</span></div></article>' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">本周记录</div><div class="card-sub">' + info.notes.length + ' 条</div></div></div>' +
+        (info.notes.length ? info.notes.map(c => '<div class="note-row"><span class="mono">' + c.date.slice(5) + '</span><span>' + esc(c.note) + '</span></div>').join('') : '<div class="empty">这一周还没有写记录。</div>') + '</article>' +
+    '</div>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">手动补充</div><div class="card-sub">保存后进入下方 Markdown</div></div></div>' +
+      '<form class="review-form" data-form="save-review">' +
+        '<label class="field"><span>本周最大卡点</span><textarea name="blockers" maxlength="200" rows="2" data-field="blockers" placeholder="例如：晚上容易拖延，计划排得太满">' + esc(draft.blockers) + '</textarea></label>' +
+        '<div class="focus-grid">' +
+          '<label class="field"><span>下周重点 1</span><input type="text" name="focus1" maxlength="40" data-field="focus-0" value="' + esc(draft.nextFocus[0]) + '" placeholder="最重要的一件事"></label>' +
+          '<label class="field"><span>下周重点 2</span><input type="text" name="focus2" maxlength="40" data-field="focus-1" value="' + esc(draft.nextFocus[1]) + '" placeholder="次重要"></label>' +
+          '<label class="field"><span>下周重点 3</span><input type="text" name="focus3" maxlength="40" data-field="focus-2" value="' + esc(draft.nextFocus[2]) + '" placeholder="可以不做"></label>' +
+        '</div><div><button type="submit" class="btn btn-primary">保存复盘</button></div>' +
+      '</form></article>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">Markdown 周报</div><div class="card-sub">可直接粘进 OneNote，标题和列表会保留</div></div>' +
+      '<div class="data-actions" style="margin:0"><button type="button" class="btn" data-action="copy-review">复制</button>' +
+      '<button type="button" class="btn" data-action="download-review">下载 .md</button></div></div>' +
+      '<pre id="md-preview">' + esc(buildReviewMarkdown(ws)) + '</pre></article>' +
+    '</section>';
+}
+
+/* ========== 视图：设置 ========== */
+function dataSize() {
+  try { const n = new Blob([JSON.stringify(state)]).size; return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB'; }
+  catch (e) { return '未知'; }
+}
+function viewSettings() {
+  const p = state.profile;
+  return '<section class="stack">' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">数据</div><div class="card-sub">所有数据只在这台设备上，导出一份才算备份</div></div></div>' +
+      '<div class="data-row"><span>上次导出</span><span>' + esc(stamp(p.lastExportAt)) + '</span></div>' +
+      '<div class="data-row"><span>数据体积</span><span>' + dataSize() + '</span></div>' +
+      '<div class="data-row"><span>数据版本</span><span>schema v' + state.schemaVersion + '</span></div>' +
+      '<div class="data-row"><span>当前内容</span><span>' + state.tasks.length + ' 任务 · ' + state.checkins.length + ' 天打卡 · ' + state.skills.length + ' 维度 · ' + state.reviews.length + ' 篇复盘</span></div>' +
+      '<div class="data-actions"><button type="button" class="btn btn-primary" data-action="export-json">导出 JSON</button>' +
+      '<button type="button" class="btn" data-action="import-json">导入 JSON</button>' +
+      '<button type="button" class="btn btn-danger" data-action="clear-data">清空数据</button></div>' +
+      (p.lastExportAt && Date.now() - new Date(p.lastExportAt).getTime() > 7 * 86400000 ? '<p class="warn-inline">距离上次备份已超过 7 天，建议导出一份。</p>' : '') +
+      '</article>' +
+    '<div class="grid-2">' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">外观</div><div class="card-sub">默认跟随工具集主题</div></div></div>' +
+        '<div class="seg" style="width:100%">' +
+          '<button type="button" class="seg-btn ' + (p.theme === 'auto' ? 'is-active' : '') + '" data-action="set-theme" data-id="auto">跟随系统</button>' +
+          '<button type="button" class="seg-btn ' + (p.theme === 'light' ? 'is-active' : '') + '" data-action="set-theme" data-id="light">亮色</button>' +
+          '<button type="button" class="seg-btn ' + (p.theme === 'dark' ? 'is-active' : '') + '" data-action="set-theme" data-id="dark">暗色</button>' +
+        '</div></article>' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">学习目标节奏</div><div class="card-sub">均摊到每天的每日目标</div></div></div>' +
+        '<label class="field"><span>每周目标时长</span><div class="inline-input"><input id="weekly-target" type="number" min="0.5" max="100" step="0.5" value="' + (p.weeklyMinutesTarget / 60).toFixed(1) + '" aria-label="每周目标时长（小时）"><span class="hint">小时 / 周</span></div></label>' +
+        '<p class="hint" style="margin-top:8px">当前每日目标约 ' + fmtMinutes(dailyTarget()) + '。</p></article>' +
+    '</div>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">关于</div></div></div>' +
+      '<p class="muted" style="font-size:12px">学习工作台 v1：纯静态、零后端、零网络请求。没有账号、同步和提醒；断网（安装 PWA 后）仍可打卡与查看计划。清浏览器数据会丢失记录，请定期导出 JSON。</p></article>' +
+    '</section>';
+}
+
+/* ========== 弹窗 ========== */
+function formField(f, value) {
+  const label = '<label class="field"><span>' + esc(f.label) + '</span>';
+  if (f.type === 'textarea') return label + '<textarea name="' + f.name + '" rows="' + (f.rows || 3) + '" maxlength="' + (f.max || 200) + '" placeholder="' + esc(f.placeholder || '') + '">' + esc(value) + '</textarea></label>';
+  return label + '<input type="' + (f.type || 'text') + '" name="' + f.name + '" value="' + esc(value) + '"' +
+    (f.required ? ' required' : '') + (f.max ? ' maxlength="' + f.max + '"' : '') + ' placeholder="' + esc(f.placeholder || '') + '"></label>';
+}
+function openDialog(title, bodyHtml, okText, onOk) {
+  const root = document.getElementById('dialog-root');
+  root.innerHTML = '<dialog class="dlg"><form method="dialog"><h3>' + esc(title) + '</h3>' +
+    '<div class="dlg-body">' + bodyHtml + '</div><div class="dlg-actions">' +
+    '<button value="cancel" class="btn btn-ghost" formnovalidate>取消</button><button value="ok" class="btn btn-primary">' + esc(okText) + '</button>' +
+    '</div></form></dialog>';
+  const dlg = root.querySelector('dialog');
+  dlg.showModal();
+  dlg.addEventListener('close', () => {
+    if (dlg.returnValue === 'ok' && onOk) {
+      const keepOpen = onOk(new FormData(dlg.querySelector('form')));
+      if (keepOpen === false) { dlg.showModal(); return; }
+    }
+    root.innerHTML = '';
+  });
+}
+function openGoalDialog() {
+  const g = state.goal;
+  openDialog('编辑学习目标',
+    formField({ name: 'topic', label: '主题', required: true, max: 60, placeholder: '例如：AI 应用开发' }, g.topic) +
+    formField({ name: 'outcome', label: '期望产出', type: 'textarea', max: 160, placeholder: '能独立做出什么' }, g.outcome) +
+    formField({ name: 'deadline', label: '截止日期', type: 'date' }, g.deadline) +
+    formField({ name: 'motivation', label: '学习动机', type: 'textarea', max: 160 }, g.motivation),
+    '保存', fd => {
+      const topic = str(fd.get('topic'));
+      if (!topic) { toast('请填写主题'); return false; }
+      const deadline = fd.get('deadline');
+      state.goal = { topic, outcome: str(fd.get('outcome')), deadline: isDate(deadline) ? deadline : '', motivation: str(fd.get('motivation')) };
+      save(); render(); toast('目标已更新');
+    });
+}
+function openPhaseDialog() {
+  const t = today();
+  openDialog('新增阶段',
+    formField({ name: 'title', label: '阶段名称', required: true, max: 40, placeholder: '例如：补齐检索与向量基础' }, '') +
+    formField({ name: 'startDate', label: '开始日期', type: 'date' }, t) +
+    formField({ name: 'endDate', label: '结束日期', type: 'date' }, addDays(t, 21)) +
+    formField({ name: 'outcome', label: '阶段结束时能做出什么', type: 'textarea', max: 160 }, ''),
+    '添加', fd => {
+      const title = str(fd.get('title'));
+      if (!title) { toast('请填写阶段名称'); return false; }
+      const start = fd.get('startDate'), end = fd.get('endDate');
+      state.phases.push({
+        id: uid(), title, startDate: isDate(start) ? start : '', endDate: isDate(end) ? end : '', outcome: str(fd.get('outcome'))
+      });
+      state.phases.sort((a, b) => (a.startDate || '9999').localeCompare(b.startDate || '9999'));
+      save(); render(); toast('阶段已添加');
+    });
+}
+
+/* ========== 主题与路由 ========== */
+function applyTheme() {
+  const pref = state ? state.profile.theme : 'auto';
+  let theme = pref;
+  if (pref === 'auto') {
+    let shell = null;
+    try { shell = localStorage.getItem('toolbox.theme'); } catch (e) {}
+    theme = (shell === 'light' || shell === 'dark') ? shell
+      : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  }
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#f3f5f8' : '#0f1115');
+}
+function currentView() {
+  const hash = location.hash.replace(/^#\/?/, '');
+  return VIEWS.includes(hash) ? hash : 'today';
+}
+function render(opts) {
+  opts = opts || {};
+  const viewName = state ? currentView() : 'onboarding';
+  const changed = lastView !== viewName;
+  lastView = viewName;
+  const scroll = window.scrollY;
+  document.querySelectorAll('[data-tab]').forEach(el => el.classList.toggle('is-active', el.dataset.tab === viewName));
+  const root = document.getElementById('view');
+  root.innerHTML = !state ? viewOnboarding()
+    : viewName === 'plan' ? viewPlan()
+    : viewName === 'mastery' ? viewMastery()
+    : viewName === 'review' ? viewReview()
+    : viewName === 'settings' ? viewSettings()
+    : viewToday();
+  window.scrollTo(0, (opts.scrollTop || changed) ? 0 : scroll);
+}
+
+/* ========== 导入导出 ========== */
+function downloadText(text, filename, mime) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime || 'application/octet-stream' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function exportJson() {
+  downloadText(JSON.stringify(state, null, 2), 'study-desk-' + today() + '.json', 'application/json');
+  state.profile.lastExportAt = new Date().toISOString();
+  save(); render(); toast('已导出 JSON 备份');
+}
+function importFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let data;
+    try { data = JSON.parse(String(reader.result)); } catch (e) { toast('导入失败：不是有效的 JSON 文件'); return; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) { toast('导入失败：文件结构不正确'); return; }
+    const version = Math.round(num(data.schemaVersion, 1));
+    if (version > SCHEMA_VERSION) { toast('文件版本 v' + version + ' 高于当前 v' + SCHEMA_VERSION + '，请升级工具后再导入'); return; }
+    if (version < 1) { toast('文件版本过低，无法识别'); return; }
+    const next = normalizeState(data);
+    openDialog('确认导入',
+      '<p>导入会<strong>覆盖</strong>当前全部数据，不做合并。建议先导出当前数据。</p>' +
+      '<div class="data-row"><span>目标</span><span>' + esc(next.goal.topic || '未设置') + '</span></div>' +
+      '<div class="data-row"><span>内容</span><span>' + next.phases.length + ' 阶段 · ' + next.tasks.length + ' 任务 · ' + next.checkins.length + ' 天打卡 · ' + next.skills.length + ' 维度</span></div>',
+      '确认覆盖', () => {
+        state = next; rawBackup = null; loadWarning = ''; reviewWeekStart = null; reviewDraft = null;
+        saveNow(); applyTheme();
+        if (location.hash === '#/today') render({ scrollTop: true }); else location.hash = '#/today';
+        toast('导入完成');
+      });
+  };
+  reader.readAsText(file, 'utf-8');
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast('已复制到剪贴板'); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('已复制到剪贴板'); }
+    catch (err) { toast('复制失败，请手动选中文本'); }
+    ta.remove();
+  }
+}
+
+/* ========== 事件 ========== */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (!el || ['SELECT', 'INPUT', 'TEXTAREA'].includes(el.tagName)) return;
+  const action = el.dataset.action, id = el.dataset.id || '';
+  if (action === 'use-template') { applyTemplate(id); return; }
+  if (action === 'export-raw') { downloadText(rawBackup || '', 'study-desk-original-' + today() + '.json', 'application/json'); return; }
+  if (!state) return;
+
+  if (action === 'toggle-task') { const task = findTask(id); if (task) toggleTaskDone(task); return; }
+  if (action === 'skip-task') { const task = findTask(id); if (task) { task.status = 'skipped'; save(); render(); toast('已跳过，可在计划里恢复'); } return; }
+  if (action === 'restore-task') { const task = findTask(id); if (task) { task.status = 'todo'; save(); render(); } return; }
+  if (action === 'postpone-task') {
+    const task = findTask(id);
+    if (task) { task.dueDate = today(); task.status = 'todo'; save(); render(); toast('已顺延到今天'); }
+    return;
+  }
+  if (action === 'postpone-all') {
+    const t = today();
+    const list = state.tasks.filter(x => x.status === 'todo' && x.dueDate && x.dueDate < t);
+    list.forEach(x => { x.dueDate = t; });
+    save(); render(); toast('已顺延 ' + list.length + ' 个逾期任务');
+    return;
+  }
+  if (action === 'save-minutes') {
+    const input = document.getElementById('minutes-input');
+    const val = clamp(Math.round(num(input && input.value, 0)), 0, 1440);
+    const c = ensureCheckin(today()); c.minutes = val; cleanupCheckin(today());
+    save(); render(); toast(val ? '已记录 ' + fmtMinutes(val) : '今日时长已归零');
+    return;
+  }
+  if (action === 'edit-goal') { openGoalDialog(); return; }
+  if (action === 'add-phase') { openPhaseDialog(); return; }
+  if (action === 'delete-phase') {
+    const p = state.phases.find(x => x.id === id);
+    if (!p) return;
+    openDialog('删除阶段', '<p>删除「' + esc(p.title) + '」会同时删除该阶段下的 ' + state.tasks.filter(t => t.phaseId === id).length + ' 个任务。</p>', '确认删除', () => {
+      state.phases = state.phases.filter(x => x.id !== id);
+      state.tasks = state.tasks.filter(t => t.phaseId !== id);
+      save(); render(); toast('阶段已删除');
+    });
+    return;
+  }
+  if (action === 'plan-filter') { planFilter = id === 'all' ? 'all' : 'week'; render(); return; }
+  if (action === 'delete-task') {
+    state.tasks = state.tasks.filter(t => t.id !== id);
+    state.checkins.forEach(c => { c.taskIds = (c.taskIds || []).filter(x => x !== id); });
+    save(); render(); toast('任务已删除');
+    return;
+  }
+  if (action === 'delete-skill') { state.skills = state.skills.filter(s => s.id !== id); save(); render(); return; }
+  if (action === 'prev-week' || action === 'next-week') {
+    const delta = action === 'prev-week' ? -7 : 7;
+    reviewWeekStart = addDays(reviewWeekStart || mondayOf(today()), delta);
+    reviewDraft = null; render(); return;
+  }
+  if (action === 'copy-review') { copyText(buildReviewMarkdown(reviewWeekStart || mondayOf(today()))); return; }
+  if (action === 'download-review') {
+    const ws = reviewWeekStart || mondayOf(today());
+    downloadText(buildReviewMarkdown(ws), 'study-review-' + ws + '.md', 'text/markdown;charset=utf-8');
+    toast('周报已下载');
+    return;
+  }
+  if (action === 'set-theme') {
+    state.profile.theme = ['auto', 'light', 'dark'].includes(id) ? id : 'auto';
+    save(); applyTheme(); render(); return;
+  }
+  if (action === 'export-json') { exportJson(); return; }
+  if (action === 'import-json') { const f = document.getElementById('import-file'); if (f) f.click(); return; }
+  if (action === 'clear-data') {
+    openDialog('清空全部数据', '<p>任务、打卡、掌握度和复盘都会被删除，无法恢复。建议先导出 JSON 备份。</p>', '确认清空', () => {
+      try { localStorage.removeItem(KEY); } catch (err) {}
+      state = null; rawBackup = null; loadWarning = '';
+      planFilter = 'week'; reviewWeekStart = null; reviewDraft = null;
+      if (location.hash === '#/today') render({ scrollTop: true }); else location.hash = '#/today';
+      toast('已清空，请重新选择模板');
+    });
+  }
+});
+
+document.addEventListener('change', e => {
+  const el = e.target, action = el.dataset.action;
+  if (el.id === 'import-file') { importFile(el.files && el.files[0]); el.value = ''; return; }
+  if (!state) return;
+  if (action === 'skill-current' || action === 'skill-target') {
+    const sk = findSkill(el.dataset.id);
+    if (sk) { sk[action === 'skill-current' ? 'current' : 'target'] = clamp(Math.round(num(el.value, 1)), 1, 5); save(); render(); }
+    return;
+  }
+  if (el.id === 'minutes-input') {
+    const val = clamp(Math.round(num(el.value, 0)), 0, 1440);
+    const c = ensureCheckin(today()); c.minutes = val; cleanupCheckin(today());
+    save(); render(); toast('时长已更新');
+    return;
+  }
+  if (el.id === 'weekly-target') {
+    const hours = clamp(num(el.value, 8), 0.5, 100);
+    state.profile.weeklyMinutesTarget = Math.round(hours * 60);
+    save(); render(); toast('每周目标已更新');
+    return;
+  }
+  if (el.id === 'import-file') { importFile(el.files && el.files[0]); el.value = ''; }
+});
+
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!state) return;
+  if (el.id === 'note-input') {
+    const date = today(), c = ensureCheckin(date);
+    c.note = el.value.slice(0, 140);
+    cleanupCheckin(date);
+    save();
+    const counter = document.getElementById('note-count');
+    if (counter) counter.textContent = c.note.length + '/140';
+    const hint = document.getElementById('note-hint');
+    if (hint) hint.textContent = '已自动保存';
+    return;
+  }
+  if (el.dataset.action === 'skill-evidence') {
+    const sk = findSkill(el.dataset.id);
+    if (sk) { sk.evidence = el.value.slice(0, 100); save(); }
+    return;
+  }
+  const field = el.dataset.field;
+  if (field && reviewDraft) {
+    if (field === 'blockers') reviewDraft.blockers = el.value;
+    else if (/^focus-\d$/.test(field)) reviewDraft.nextFocus[Number(field.slice(6))] = el.value;
+    const pre = document.getElementById('md-preview');
+    if (pre) pre.textContent = buildReviewMarkdown(reviewWeekStart || mondayOf(today()));
+  }
+});
+
+document.addEventListener('submit', e => {
+  const form = e.target.closest('form[data-form]');
+  if (!form) return;
+  e.preventDefault();
+  const fd = new FormData(form), kind = form.dataset.form;
+  if (!state) return;
+  if (kind === 'quick-task') {
+    const title = str(fd.get('title'));
+    if (!title) return;
+    const type = TYPES[fd.get('type')] ? fd.get('type') : 'study';
+    const due = fd.get('dueDate');
+    state.tasks.push({
+      id: uid(), phaseId: str(fd.get('phaseId')) || null, title, type,
+      estimate: clamp(Math.round(num(fd.get('estimate'), 30)), 0, 600),
+      dueDate: isDate(due) ? due : today(), status: 'todo', doneAt: null, note: ''
+    });
+    save(); render(); toast('任务已添加');
+  } else if (kind === 'add-skill') {
+    const name = str(fd.get('name'));
+    if (!name) return;
+    state.skills.push({ id: uid(), name: name.slice(0, 12), current: 1, target: 3, evidence: '' });
+    save(); render(); toast('维度已添加，记得填现状与目标');
+  } else if (kind === 'save-review') {
+    const ws = reviewWeekStart || mondayOf(today());
+    const draft = ensureReviewDraft(ws);
+    draft.blockers = str(fd.get('blockers'));
+    draft.nextFocus = [str(fd.get('focus1')), str(fd.get('focus2')), str(fd.get('focus3'))];
+    const info = weekStats(ws);
+    state.reviews = state.reviews.filter(r => r.weekStart !== ws);
+    state.reviews.push({
+      weekStart: ws, doneRate: info.rate, checkinDays: info.checkinDays, minutes: info.minutes,
+      outputTasks: info.outputDone.length, noteCount: info.notes.length,
+      blockers: draft.blockers, nextFocus: draft.nextFocus
+    });
+    save(); render(); toast('复盘已保存');
+  }
+});
+
+/* ========== 启动 ========== */
+state = loadState();
+reviewWeekStart = mondayOf(today());
+applyTheme();
+if (!VIEWS.includes(location.hash.replace(/^#\/?/, ''))) history.replaceState(null, '', '#/today');
+render({ scrollTop: true });
+window.addEventListener('hashchange', () => render());
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+window.addEventListener('storage', e => { if (e.key === 'toolbox.theme') applyTheme(); });
+if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').addEventListener) {
+  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+    if (!state || state.profile.theme === 'auto') applyTheme();
+  });
+}
+})();
+
+
+
+
+</script>
+</body>
+</html>

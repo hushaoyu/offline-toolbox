@@ -61,6 +61,18 @@
         "./tools/upload-lab/virtual-file.js",
         "./tools/upload-lab/app.js"
       ]
+    },
+    {
+      "id": "study-desk",
+      "name": "学习工作台",
+      "desc": "定目标、拆阶段、每日打卡、掌握度雷达与周复盘：纯静态单文件，数据只存在本机浏览器，支持 JSON 备份。",
+      "icon": "SD",
+      "entry": "./tools/study-desk/index.html",
+      "version": "1.0.0",
+      "size": "约 86 KB",
+      "tags": ["学习", "计划", "打卡", "复盘"],
+      "recommended": true,
+      "assets": ["./tools/study-desk/index.html"]
     }
   ],
   "documents": [
@@ -91,6 +103,13 @@
       "title": "实施计划",
       "desc": "任务拆分、验收清单与分阶段落地计划。",
       "path": "./docs/tools/upload-lab/plan.md"
+    },
+    {
+      "id": "study-desk-implementation",
+      "tool": "study-desk",
+      "title": "技术实现文档",
+      "desc": "单文件状态管理、派生指标计算、手写 SVG 图表与导入导出的边界处理。",
+      "path": "./docs/tools/study-desk/implementation.md"
     }
   ]
 }
