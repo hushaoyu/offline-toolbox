@@ -77,6 +77,10 @@ const uploader = createUploader(server);
 let currentSource = null;
 let matrixCells = [];
 let speedSample = { time: 0, bytes: 0, speed: 0 };
+// 换源令牌：用于丢弃已完成但已过期的指纹计算回调，避免旧文件覆盖新文件元信息。
+let sourceToken = 0;
+
+const SWITCHABLE_STATES = ['idle', 'canceled', 'done', 'error'];
 
 function fmtBytes(bytes) {
   if (!bytes) return '0 B';
@@ -159,7 +163,15 @@ function renderState(snapshot) {
   el.btnCancel.disabled = !(busy || snapshot.state === 'paused');
   el.btnRetry.disabled = busy || snapshot.state === 'paused' || snapshot.failures.length === 0;
   el.btnClear.disabled = busy;
+  const canSwitchSource = SWITCHABLE_STATES.includes(snapshot.state);
+  el.btnUseVirtual.disabled = !canSwitchSource;
+  el.btnPickReal.disabled = !canSwitchSource;
   if (snapshot.state === 'preparing') {
+    el.btnDownload.hidden = true;
+    el.btnDownload.removeAttribute('href');
+  }
+  if (snapshot.state === UPLOAD_STATE.canceled) {
+    resetMatrix(0);
     el.btnDownload.hidden = true;
     el.btnDownload.removeAttribute('href');
   }
@@ -211,12 +223,19 @@ function setChunkStatus(index, next) {
 }
 
 async function useSource(source) {
+  if (!SWITCHABLE_STATES.includes(uploader.getState())) {
+    log('warn', '请先完成或取消当前上传，再更换文件');
+    return;
+  }
+  const token = ++sourceToken;
   try {
     await uploader.selectSource(source);
   } catch (error) {
+    if (token !== sourceToken) return;
     log('error', error.message);
     return;
   }
+  if (token !== sourceToken) return;
   currentSource = source;
   speedSample = { time: 0, bytes: 0, speed: 0 };
   renderFileMeta(source);
@@ -225,9 +244,26 @@ async function useSource(source) {
   el.btnDownload.removeAttribute('href');
   el.progressBar.style.width = '0%';
   el.progressText.textContent = '0%';
+  el.speedText.textContent = '0 MB/s';
+  el.etaText.textContent = '—';
+  el.chunkCount.textContent = '0 / 0 片';
   renderState(uploader.getSnapshot());
-  const key = await uploader.ensureFingerprint();
-  el.metaKey.textContent = key.slice(0, 16);
+  let key = '';
+  try {
+    key = await uploader.ensureFingerprint();
+  } catch (error) {
+    if (token !== sourceToken) return;
+    log('error', `指纹计算失败：${error.message}`);
+    el.metaKey.textContent = '指纹计算失败';
+    return;
+  }
+  if (token !== sourceToken) return;
+  if (key.startsWith('fallback:')) {
+    log('warn', '当前浏览器不支持 crypto.subtle，已降级为弱指纹');
+    el.metaKey.textContent = 'fallback（弱指纹）';
+  } else {
+    el.metaKey.textContent = key.slice(0, 8);
+  }
   log('info', `已选择 ${source.name}（${fmtBytes(source.size)}）`);
 }
 
