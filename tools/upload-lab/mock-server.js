@@ -69,7 +69,6 @@ function promisify(request) {
 function done(transaction) {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error || abortError());
   });
 }
@@ -113,6 +112,11 @@ function toView(record) {
   };
 }
 
+/**
+ * 创建假服务端实例（接口函数 + IndexedDB 落库）。
+ * @param {Object} [initial] 覆盖默认模拟参数（延迟、带宽、失败率）
+ * @returns {Object} 含全部模拟接口方法的服务端实例
+ */
 export function createMockServer(initial = {}) {
   const config = {
     baseLatency: 60,
@@ -128,6 +132,11 @@ export function createMockServer(initial = {}) {
     return dbPromise;
   };
 
+  /**
+   * 更新模拟参数。
+   * @param {Object} partial 要覆盖的延迟/带宽/失败率字段
+   * @returns {void}
+   */
   function configure(partial) {
     Object.assign(config, partial || {});
   }
@@ -141,6 +150,12 @@ export function createMockServer(initial = {}) {
     return open[0] || null;
   }
 
+  /**
+   * 创建或复用上传会话。
+   * @param {Object} meta 文件元信息（fileKey/size/name 等）
+   * @param {number} chunkSize 分片字节数
+   * @returns {Promise<SessionView>} 会话视图
+   */
   async function initSession(meta, chunkSize) {
     if (!Number.isFinite(chunkSize) || chunkSize <= 0) {
       throw new MockHttpError(400, 'BAD_CHUNK_SIZE', '分片大小无效');
@@ -188,6 +203,11 @@ export function createMockServer(initial = {}) {
     return toView(record);
   }
 
+  /**
+   * 查询会话状态。
+   * @param {string} sessionId 会话 id
+   * @returns {Promise<SessionView>} 会话视图
+   */
   async function getSession(sessionId) {
     const database = await db();
     const tx = database.transaction(SESSIONS, 'readonly');
@@ -196,6 +216,11 @@ export function createMockServer(initial = {}) {
     return toView(record);
   }
 
+  /**
+   * 上传单个分片，重复分片幂等返回。
+   * @param {{sessionId: string, index: number, blob: Blob, signal?: AbortSignal}} params 分片参数
+   * @returns {Promise<SessionView>} 更新后的会话视图
+   */
   async function putChunk({ sessionId, index, blob, signal }) {
     const byteLength = blob ? blob.size : 0;
     const latency = config.baseLatency + byteLength / config.bandwidth + Math.random() * config.jitter;
@@ -231,12 +256,23 @@ export function createMockServer(initial = {}) {
     return toView(record);
   }
 
+  /**
+   * 校验完整性并按序合并分片。
+   * @param {string} sessionId 会话 id
+   * @returns {Promise<{blob: Blob, session: Object}>} 合并结果与会话视图
+   */
   async function completeSession(sessionId) {
     const database = await db();
-    const tx = database.transaction([SESSIONS, CHUNKS], 'readonly');
-    const record = await promisify(tx.objectStore(SESSIONS).get(sessionId));
-    if (!record) throw new MockHttpError(404, 'SESSION_NOT_FOUND', '会话不存在');
+    const tx = database.transaction([SESSIONS, CHUNKS], 'readwrite');
+    const sessionStore = tx.objectStore(SESSIONS);
+    const chunkStore = tx.objectStore(CHUNKS);
+    const record = await promisify(sessionStore.get(sessionId));
+    if (!record) {
+      tx.abort();
+      throw new MockHttpError(404, 'SESSION_NOT_FOUND', '会话不存在');
+    }
     if (record.received.length !== record.totalChunks) {
+      tx.abort();
       throw new MockHttpError(
         409,
         'INCOMPLETE',
@@ -244,19 +280,24 @@ export function createMockServer(initial = {}) {
       );
     }
     const range = IDBKeyRange.bound([sessionId, 0], [sessionId, record.totalChunks - 1]);
-    const chunks = await promisify(tx.objectStore(CHUNKS).getAll(range));
+    const chunks = await promisify(chunkStore.getAll(range));
     chunks.sort((a, b) => a.index - b.index);
     const blob = new Blob(chunks.map((item) => item.blob), { type: record.type || '' });
     if (blob.size !== record.size) {
+      tx.abort();
       throw new MockHttpError(500, 'MERGE_SIZE_MISMATCH', '合并后大小与文件不一致');
     }
     const updated = { ...record, status: 'completed', completedAt: Date.now(), updatedAt: Date.now() };
-    const writeTx = database.transaction(SESSIONS, 'readwrite');
-    writeTx.objectStore(SESSIONS).put(updated);
-    await done(writeTx);
+    sessionStore.put(updated);
+    await done(tx);
     return { blob, session: toView(updated) };
   }
 
+  /**
+   * 删除会话及其全部分片。
+   * @param {string} sessionId 会话 id
+   * @returns {Promise<{freedBytes: number}>} 释放的字节数
+   */
   async function cancelSession(sessionId) {
     const database = await db();
     const tx = database.transaction([SESSIONS, CHUNKS], 'readwrite');
@@ -274,6 +315,10 @@ export function createMockServer(initial = {}) {
     return { freedBytes: record.receivedBytes };
   }
 
+  /**
+   * 列出未完成会话，按更新时间倒序。
+   * @returns {Promise<SessionView[]>} 会话视图数组
+   */
   async function listIncompleteSessions() {
     const database = await db();
     const tx = database.transaction(SESSIONS, 'readonly');
@@ -284,6 +329,10 @@ export function createMockServer(initial = {}) {
       .map(toView);
   }
 
+  /**
+   * 读取浏览器存储配额与占用。
+   * @returns {Promise<{supported: boolean, usage: number, quota: number}>} 配额信息
+   */
   async function estimateStorage() {
     if (!navigator.storage || typeof navigator.storage.estimate !== 'function') {
       return { supported: false, usage: 0, quota: 0 };
@@ -291,11 +340,15 @@ export function createMockServer(initial = {}) {
     try {
       const info = await navigator.storage.estimate();
       return { supported: true, usage: info.usage || 0, quota: info.quota || 0 };
-    } catch (error) {
+    } catch {
       return { supported: false, usage: 0, quota: 0 };
     }
   }
 
+  /**
+   * 清空全部会话与分片。
+   * @returns {Promise<{cleared: boolean}>} 清理结果
+   */
   async function clearAll() {
     const database = await db();
     const tx = database.transaction([SESSIONS, CHUNKS], 'readwrite');

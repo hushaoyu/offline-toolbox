@@ -136,6 +136,8 @@ chunks    (keyPath: [sessionId, index])
 
 `putChunk` 在同一个 `readwrite` 事务里写 `chunks` 并更新 `sessions.received` / `receivedBytes` / `updatedAt`，保证分片与元数据一致。取消会直接删除会话与分片，不保留 `canceled` 记录。暂停只在客户端生效，不写服务端状态；服务端记录保持 `uploading`，刷新后按 `received` 对账。
 
+所有写操作都在单个事务内完成“读取 → 校验 → 写入”，事务内每次等待的都是已发请求的微任务续体，因此并发分片请求不会出现读-改-写丢失；`completeSession` 的校验、合并与落库也在同一事务内完成，与 `cancelSession` 在重叠 scope 上天然串行。该用法已在 Chromium（Chrome / Edge）与 Firefox 现代版本验证通过；Safari 未验证，不在 v1 支持范围。
+
 ## 6. 客户端上传引擎
 
 ### 6.1 状态机
