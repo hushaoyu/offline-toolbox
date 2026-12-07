@@ -431,6 +431,7 @@ export function createUploader(server, options = {}) {
     }
     log('info', `会话 ${session.id.slice(0, 8)}，共 ${session.totalChunks} 片`);
     buildQueue();
+    log('info', `待补 ${queue.length} 片`);
     setState(UPLOAD_STATE.uploading);
     await run();
     if (state !== UPLOAD_STATE.uploading) return;

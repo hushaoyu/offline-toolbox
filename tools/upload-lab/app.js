@@ -225,17 +225,16 @@ function setChunkStatus(index, next) {
 async function useSource(source) {
   if (!SWITCHABLE_STATES.includes(uploader.getState())) {
     log('warn', '请先完成或取消当前上传，再更换文件');
-    return;
+    return false;
   }
   const token = ++sourceToken;
   try {
     await uploader.selectSource(source);
   } catch (error) {
-    if (token !== sourceToken) return;
-    log('error', error.message);
-    return;
+    if (token === sourceToken) log('error', error.message);
+    return false;
   }
-  if (token !== sourceToken) return;
+  if (token !== sourceToken) return false;
   currentSource = source;
   hideRecovery();
   speedSample = { time: 0, bytes: 0, speed: 0 };
@@ -253,12 +252,12 @@ async function useSource(source) {
   try {
     key = await uploader.ensureFingerprint();
   } catch (error) {
-    if (token !== sourceToken) return;
+    if (token !== sourceToken) return false;
     log('error', `指纹计算失败：${error.message}`);
     el.metaKey.textContent = '指纹计算失败';
-    return;
+    return false;
   }
-  if (token !== sourceToken) return;
+  if (token !== sourceToken) return false;
   if (key.startsWith('fallback:')) {
     log('warn', '当前浏览器不支持 crypto.subtle，已降级为弱指纹');
     el.metaKey.textContent = 'fallback（弱指纹）';
@@ -266,6 +265,7 @@ async function useSource(source) {
     el.metaKey.textContent = key.slice(0, 8);
   }
   log('info', `已选择 ${source.name}（${fmtBytes(source.size)}）`);
+  return true;
 }
 
 async function startUpload() {
@@ -303,7 +303,10 @@ el.btnUseVirtual.addEventListener('click', async () => {
   await useSource(fromVirtual(size, seed));
 });
 
-el.btnPickReal.addEventListener('click', () => el.realFileInput.click());
+el.btnPickReal.addEventListener('click', () => {
+  pendingRealRecovery = null;
+  el.realFileInput.click();
+});
 
 el.realFileInput.addEventListener('change', async () => {
   const file = el.realFileInput.files && el.realFileInput.files[0];
@@ -320,13 +323,14 @@ el.realFileInput.addEventListener('change', async () => {
       log('error', `指纹计算失败，已放弃恢复：${error.message}`);
       return;
     }
-    el.metaKey.textContent = key.slice(0, 8);
     if (key !== expected.fileKey) {
+      el.metaKey.textContent = '指纹不一致，已放弃恢复';
       log('error', '文件指纹不一致，不是同一个文件，已放弃恢复');
       return;
     }
+    const ok = await useSource(source);
+    if (!ok) return;
     el.chunkSize.value = String(expected.chunkSize);
-    await useSource(source);
     await startUpload();
     return;
   }
@@ -398,6 +402,7 @@ uploader.on('error', ({ message }) => log('error', message));
 
 let recoverySession = null;
 let pendingRealRecovery = null;
+let recoveryToken = 0;
 
 function renderServer(snapshot) {
   const session = snapshot.session;
@@ -425,17 +430,21 @@ async function refreshStorage() {
 
 function hideRecovery() {
   recoverySession = null;
+  recoveryToken += 1;
   $('recoveryBanner').hidden = true;
 }
 
 async function checkRecovery() {
+  const token = ++recoveryToken;
   let sessions = [];
   try {
     sessions = await server.listIncompleteSessions();
   } catch (error) {
+    if (token !== recoveryToken) return;
     log('error', `IndexedDB 不可用：${error.message}`);
     return;
   }
+  if (token !== recoveryToken) return;
   const latest = sessions[0];
   if (!latest) return;
   recoverySession = latest;
@@ -446,11 +455,12 @@ async function checkRecovery() {
 }
 
 async function resumeRecovery() {
-  if (!recoverySession) return;
   const target = recoverySession;
+  if (!target) return;
   if (target.source === 'virtual') {
+    const ok = await useSource(fromVirtual(target.size, target.seed));
+    if (!ok) return;
     el.chunkSize.value = String(target.chunkSize);
-    await useSource(fromVirtual(target.size, target.seed));
     await startUpload();
     return;
   }
@@ -471,19 +481,23 @@ $('btnRecoveryDiscard').addEventListener('click', async () => {
   hideRecovery();
   renderServer(uploader.getSnapshot());
   refreshStorage();
+  checkRecovery();
 });
 
 el.btnClear.addEventListener('click', async () => {
   if (!window.confirm('将删除本工具在 IndexedDB 中的全部上传数据，继续？')) return;
   const state = uploader.getState();
   if (['uploading', 'preparing', 'pausing', 'completing'].includes(state)) return;
-  if (['uploading', 'pausing', 'paused'].includes(state)) await uploader.cancel();
+  if (state === UPLOAD_STATE.paused) await uploader.cancel();
   await server.clearAll();
   el.logList.replaceChildren();
   log('success', '已清理全部上传数据');
   hideRecovery();
-  if (currentSource) await uploader.selectSource(currentSource);
-  resetMatrix(0);
+  if (currentSource) {
+    await useSource(currentSource);
+  } else {
+    resetMatrix(0);
+  }
   renderState(uploader.getSnapshot());
   renderServer(uploader.getSnapshot());
   refreshStorage();
