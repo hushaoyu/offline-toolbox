@@ -524,7 +524,7 @@ function cleanupCheckin(date) {
 function minutesOn(date) { const c = getCheckin(date); return c ? c.minutes : 0; }
 function dailyTarget() { return Math.max(1, Math.round(state.profile.weeklyMinutesTarget / 7)); }
 function streakDays() {
-  const set = new Set(state.checkins.map(c => c.date));
+  const set = new Set(state.checkins.filter(c => c.minutes > 0).map(c => c.date));
   let cursor = today();
   if (!set.has(cursor)) cursor = addDays(cursor, -1);
   let n = 0;
@@ -576,6 +576,20 @@ function toggleTaskDone(task) {
     if (!(c.taskIds || []).includes(task.id)) { c.taskIds = c.taskIds || []; c.taskIds.push(task.id); c.minutes += task.estimate; }
   }
   save(); render();
+}
+function removeTask(taskId) {
+  const task = findTask(taskId);
+  if (!task) return;
+  if (task.status === 'done' && task.doneAt) {
+    const c = getCheckin(task.doneAt);
+    if (c) {
+      c.taskIds = (c.taskIds || []).filter(id => id !== taskId);
+      c.minutes = Math.max(0, c.minutes - task.estimate);
+      cleanupCheckin(task.doneAt);
+    }
+  }
+  state.checkins.forEach(c => { c.taskIds = (c.taskIds || []).filter(id => id !== taskId); });
+  state.tasks = state.tasks.filter(t => t.id !== taskId);
 }
 
 /* ========== 手写图表 ========== */
@@ -651,7 +665,7 @@ function typeOptions(selected) {
 }
 function phaseOptions(selected, withNone) {
   return (withNone ? '<option value="">无阶段</option>' : '') +
-    state.phases.map(p => '<option value="' + p.id + '"' + (p.id === selected ? ' selected' : '') + '>' + esc(p.title) + '</option>').join('');
+    state.phases.map(p => '<option value="' + esc(p.id) + '"' + (p.id === selected ? ' selected' : '') + '>' + esc(p.title) + '</option>').join('');
 }
 function levelOptions(selected) {
   return LEVELS.map((name, i) => '<option value="' + (i + 1) + '"' + (i + 1 === selected ? ' selected' : '') + '>' + (i + 1) + ' · ' + name + '</option>').join('');
@@ -665,12 +679,12 @@ function renderTask(task, opts) {
   const phase = opts.showPhase ? state.phases.find(p => p.id === task.phaseId) : null;
   const meta = [dueText, task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : ''].filter(Boolean).join(' · ');
   let actions = '';
-  if (skipped) actions += '<button type="button" class="mini-btn" data-action="restore-task" data-id="' + task.id + '">恢复</button>';
-  else if (opts.showSkip && !done) actions += '<button type="button" class="mini-btn" data-action="skip-task" data-id="' + task.id + '" aria-label="跳过：' + esc(task.title) + '">跳过</button>';
-  if (overdue && opts.showPostpone) actions += '<button type="button" class="mini-btn" data-action="postpone-task" data-id="' + task.id + '">顺延</button>';
-  if (opts.showDelete) actions += '<button type="button" class="mini-btn danger" data-action="delete-task" data-id="' + task.id + '" aria-label="删除任务：' + esc(task.title) + '">删除</button>';
+  if (skipped) actions += '<button type="button" class="mini-btn" data-action="restore-task" data-id="' + esc(task.id) + '">恢复</button>';
+  else if (opts.showSkip && !done) actions += '<button type="button" class="mini-btn" data-action="skip-task" data-id="' + esc(task.id) + '" aria-label="跳过：' + esc(task.title) + '">跳过</button>';
+  if (overdue && opts.showPostpone) actions += '<button type="button" class="mini-btn" data-action="postpone-task" data-id="' + esc(task.id) + '">顺延</button>';
+  if (opts.showDelete) actions += '<button type="button" class="mini-btn danger" data-action="delete-task" data-id="' + esc(task.id) + '" aria-label="删除任务：' + esc(task.title) + '">删除</button>';
   return '<div class="task ' + (done ? 'is-done ' : '') + (overdue ? 'is-overdue' : '') + '">' +
-    '<button type="button" class="task-check" data-action="toggle-task" data-id="' + task.id + '" aria-pressed="' + done + '" aria-label="' + (done ? '取消完成：' : '标记完成：') + esc(task.title) + '">' + CHECK + '</button>' +
+    '<button type="button" class="task-check" data-action="toggle-task" data-id="' + esc(task.id) + '" aria-pressed="' + done + '" aria-label="' + (done ? '取消完成：' : '标记完成：') + esc(task.title) + '">' + CHECK + '</button>' +
     '<div class="task-body"><div class="task-title">' + esc(task.title) + '<span class="tag tag-' + task.type + '">' + TYPES[task.type] + '</span>' +
     (skipped ? '<span class="tag tag-reading">已跳过</span>' : '') + '</div><div class="task-meta">' + esc(meta) + '</div></div>' + actions + '</div>';
 }
@@ -681,7 +695,7 @@ function quickAddForm(kind) {
     '<select name="type" aria-label="任务类型">' + typeOptions('study') + '</select>' +
     '<input type="number" name="estimate" min="0" max="600" step="10" value="30" aria-label="预计分钟">' +
     (isPlan ? '<input type="date" name="dueDate" value="' + today() + '" aria-label="截止日期">' : '<input type="hidden" name="dueDate" value="' + today() + '">') +
-    (isPlan ? '<select name="phaseId" aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', true) + '</select>' : '<input type="hidden" name="phaseId" value="' + (ph ? ph.id : '') + '">') +
+    (isPlan ? '<select name="phaseId" aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', true) + '</select>' : '<input type="hidden" name="phaseId" value="' + esc(ph ? ph.id : '') + '">') +
     '<button type="submit" class="btn btn-primary">添加</button></form>';
 }
 
@@ -702,7 +716,7 @@ function viewOnboarding() {
 function viewToday() {
   const t = today(), ws = mondayOf(t), target = state.profile.weeklyMinutesTarget;
   const c = getCheckin(t), minutes = c ? c.minutes : 0;
-  const wk = weekStats(ws), daily = dailyTarget();
+  const wk = weekStats(ws), daily = dailyTarget(), streak = streakDays();
   const phase = nextPhaseDeadline(), left = phase ? diffDays(t, phase.endDate) : null;
   const tasks = todayTaskList();
   const pending = tasks.filter(x => x.status === 'todo');
@@ -717,7 +731,7 @@ function viewToday() {
 
   return '<section class="stack">' +
     '<div class="stats stats-3">' +
-      statCard('连续打卡', String(streakDays()), '天', streakDays() ? '断签只重置当前连击，历史不清零' : '完成一个任务就开始') +
+      statCard('连续打卡', String(streak), '天', streak ? '断签只重置当前连击，历史不清零' : '完成一个任务就开始') +
       statCard('本周学习', fmtHours(wk.minutes), '/ ' + fmtHours(target), wk.minutes >= target ? '已达成本周目标' : '还差 ' + fmtMinutes(target - wk.minutes)) +
       statCard('距阶段截止', left == null ? '—' : String(left), left == null ? '' : '天', phase ? phase.title : '还没有设置阶段') +
     '</div>' +
@@ -747,7 +761,7 @@ function phaseCard(p) {
   const active = inRange(today(), p.startDate, p.endDate);
   return '<div class="phase ' + (active ? 'is-active' : '') + '">' +
     '<div class="phase-head"><div class="phase-title">' + esc(p.title) + (active ? '<span class="tag tag-active">进行中</span>' : '') + '</div>' +
-    '<button type="button" class="mini-btn danger" data-action="delete-phase" data-id="' + p.id + '" aria-label="删除阶段：' + esc(p.title) + '">删除</button></div>' +
+    '<button type="button" class="mini-btn danger" data-action="delete-phase" data-id="' + esc(p.id) + '" aria-label="删除阶段：' + esc(p.title) + '">删除</button></div>' +
     '<div class="phase-meta">' + (p.startDate || '未设') + ' ~ ' + (p.endDate || '未设') + ' · 任务 ' + done + '/' + tasks.length + '</div>' +
     '<p class="phase-outcome">阶段产出：' + (esc(p.outcome) || '未填写') + '</p>' +
     (hasOutput ? '' : '<p class="warn-inline">本阶段还没有「输出」类任务，建议加一个可交付物。</p>') + '</div>';
@@ -782,11 +796,11 @@ function skillRow(s) {
   const gap = Math.max(0, s.target - s.current);
   return '<div class="skill-item"><div class="skill-head"><strong>' + esc(s.name) + '</strong>' +
     '<span class="gap-pill ' + (gap ? 'is-gap' : '') + '">差距 ' + gap + '</span></div>' +
-    '<div class="skill-levels"><label>现状 <select data-action="skill-current" data-id="' + s.id + '" aria-label="' + esc(s.name) + ' 现状">' + levelOptions(s.current) + '</select></label>' +
+    '<div class="skill-levels"><label>现状 <select data-action="skill-current" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 现状">' + levelOptions(s.current) + '</select></label>' +
     '<span class="muted">→</span>' +
-    '<label>目标 <select data-action="skill-target" data-id="' + s.id + '" aria-label="' + esc(s.name) + ' 目标">' + levelOptions(s.target) + '</select></label></div>' +
-    '<input type="text" maxlength="100" data-action="skill-evidence" data-id="' + s.id + '" value="' + esc(s.evidence) + '" placeholder="证据：做过什么（自动保存）" aria-label="' + esc(s.name) + ' 的证据">' +
-    '<button type="button" class="mini-btn danger" data-action="delete-skill" data-id="' + s.id + '">删除维度</button></div>';
+    '<label>目标 <select data-action="skill-target" data-id="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 目标">' + levelOptions(s.target) + '</select></label></div>' +
+    '<input type="text" maxlength="100" data-action="skill-evidence" data-id="' + esc(s.id) + '" value="' + esc(s.evidence) + '" placeholder="证据：做过什么（自动保存）" aria-label="' + esc(s.name) + ' 的证据">' +
+    '<button type="button" class="mini-btn danger" data-action="delete-skill" data-id="' + esc(s.id) + '">删除维度</button></div>';
 }
 function viewMastery() {
   const skills = state.skills;
@@ -1090,15 +1104,14 @@ document.addEventListener('click', e => {
     if (!p) return;
     openDialog('删除阶段', '<p>删除「' + esc(p.title) + '」会同时删除该阶段下的 ' + state.tasks.filter(t => t.phaseId === id).length + ' 个任务。</p>', '确认删除', () => {
       state.phases = state.phases.filter(x => x.id !== id);
-      state.tasks = state.tasks.filter(t => t.phaseId !== id);
+      state.tasks.filter(t => t.phaseId === id).forEach(t => removeTask(t.id));
       save(); render(); toast('阶段已删除');
     });
     return;
   }
   if (action === 'plan-filter') { planFilter = id === 'all' ? 'all' : 'week'; render(); return; }
   if (action === 'delete-task') {
-    state.tasks = state.tasks.filter(t => t.id !== id);
-    state.checkins.forEach(c => { c.taskIds = (c.taskIds || []).filter(x => x !== id); });
+    removeTask(id);
     save(); render(); toast('任务已删除');
     return;
   }
@@ -1153,7 +1166,6 @@ document.addEventListener('change', e => {
     save(); render(); toast('每周目标已更新');
     return;
   }
-  if (el.id === 'import-file') { importFile(el.files && el.files[0]); el.value = ''; }
 });
 
 document.addEventListener('input', e => {
