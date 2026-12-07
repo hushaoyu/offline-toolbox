@@ -1,0 +1,335 @@
+/**
+ * 页面接线：把 DOM 控件、文件源、上传引擎与假服务端连起来。
+ * 只负责订阅事件并渲染 UI，不直接操作 IndexedDB。
+ */
+
+import { createMockServer } from './mock-server.js';
+import { fromFile, fromVirtual } from './virtual-file.js';
+import { createUploader, UPLOAD_STATE } from './uploader.js';
+
+const $ = (id) => document.getElementById(id);
+const MB = 1024 * 1024;
+const MAX_LOGS = 200;
+
+const PRESETS = {
+  normal: { bandwidth: 10 * MB, failureRate: 0 },
+  weak: { bandwidth: 1 * MB, failureRate: 0.05 },
+  chaos: { bandwidth: 5 * MB, failureRate: 0.2 },
+};
+
+const STATE_LABEL = {
+  idle: '空闲',
+  preparing: '准备中',
+  uploading: '上传中',
+  pausing: '暂停中',
+  paused: '已暂停',
+  completing: '合并中',
+  done: '已完成',
+  canceled: '已取消',
+  error: '出错',
+};
+
+const CHUNK_LABEL = {
+  pending: '待上传',
+  active: '上传中',
+  done: '已完成',
+  failed: '失败',
+  paused: '已暂停',
+};
+
+const el = {
+  backLink: $('backLink'),
+  themeToggle: $('themeToggle'),
+  stateBadge: $('stateBadge'),
+  virtualSize: $('virtualSize'),
+  btnUseVirtual: $('btnUseVirtual'),
+  btnPickReal: $('btnPickReal'),
+  realFileInput: $('realFileInput'),
+  metaName: $('metaName'),
+  metaSize: $('metaSize'),
+  metaSource: $('metaSource'),
+  metaKey: $('metaKey'),
+  preset: $('preset'),
+  chunkSize: $('chunkSize'),
+  concurrency: $('concurrency'),
+  bandwidth: $('bandwidth'),
+  failureRate: $('failureRate'),
+  progressBar: $('progressBar'),
+  progressText: $('progressText'),
+  speedText: $('speedText'),
+  etaText: $('etaText'),
+  chunkCount: $('chunkCount'),
+  btnStart: $('btnStart'),
+  btnPause: $('btnPause'),
+  btnCancel: $('btnCancel'),
+  btnRetry: $('btnRetry'),
+  btnDownload: $('btnDownload'),
+  btnClear: $('btnClear'),
+  chunkMatrix: $('chunkMatrix'),
+  matrixHint: $('matrixHint'),
+  logAuto: $('logAuto'),
+  logList: $('logList'),
+};
+
+const server = createMockServer();
+const uploader = createUploader(server);
+
+let currentSource = null;
+let matrixCells = [];
+let speedSample = { time: 0, bytes: 0, speed: 0 };
+
+function fmtBytes(bytes) {
+  if (!bytes) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = unit === 0 || value >= 100 ? 0 : 1;
+  return `${value.toFixed(digits)} ${units[unit]}`;
+}
+
+function log(level, text) {
+  const item = document.createElement('li');
+  item.dataset.level = level;
+  const time = document.createElement('span');
+  time.className = 'log-time';
+  time.textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  const body = document.createElement('span');
+  body.className = 'log-text';
+  body.textContent = text;
+  item.append(time, body);
+  el.logList.append(item);
+  while (el.logList.children.length > MAX_LOGS) el.logList.firstElementChild.remove();
+  if (el.logAuto.checked) el.logList.scrollTop = el.logList.scrollHeight;
+}
+
+function applyConfig() {
+  const bandwidth = Number(el.bandwidth.value);
+  server.configure({
+    bandwidth: bandwidth > 0 ? bandwidth : Infinity,
+    failureRate: Number(el.failureRate.value),
+  });
+  uploader.configure({
+    chunkSize: Number(el.chunkSize.value),
+    concurrency: Number(el.concurrency.value),
+  });
+}
+
+function sampleSpeed(receivedBytes) {
+  const now = performance.now();
+  if (!speedSample.time) {
+    speedSample = { time: now, bytes: receivedBytes, speed: 0 };
+    return 0;
+  }
+  const seconds = (now - speedSample.time) / 1000;
+  if (seconds < 0.4) return speedSample.speed;
+  const delta = Math.max(0, receivedBytes - speedSample.bytes);
+  speedSample = { time: now, bytes: receivedBytes, speed: delta / seconds };
+  return speedSample.speed;
+}
+
+function renderProgress(snapshot) {
+  const percent = snapshot.totalBytes ? (snapshot.receivedBytes / snapshot.totalBytes) * 100 : 0;
+  el.progressBar.style.width = `${Math.min(100, percent).toFixed(2)}%`;
+  el.progressText.textContent = `${percent.toFixed(1)}%`;
+  const speed = snapshot.state === UPLOAD_STATE.uploading ? sampleSpeed(snapshot.receivedBytes) : 0;
+  el.speedText.textContent = speed > 0 ? `${(speed / MB).toFixed(2)} MB/s` : '0 MB/s';
+  const remaining = Math.max(0, snapshot.totalBytes - snapshot.receivedBytes);
+  if (remaining === 0 && snapshot.totalBytes > 0) {
+    el.etaText.textContent = '已完成';
+  } else if (speed > 0) {
+    el.etaText.textContent = `剩余约 ${Math.ceil(remaining / speed)}s`;
+  } else {
+    el.etaText.textContent = '—';
+  }
+  el.chunkCount.textContent = `${snapshot.doneChunks} / ${snapshot.totalChunks} 片`;
+}
+
+function renderState(snapshot) {
+  el.stateBadge.dataset.state = snapshot.state;
+  el.stateBadge.textContent = STATE_LABEL[snapshot.state] || snapshot.state;
+  const busy = ['preparing', 'uploading', 'pausing', 'completing'].includes(snapshot.state);
+  const canStart = !!currentSource && ['idle', 'canceled', 'done', 'error', 'paused'].includes(snapshot.state);
+  el.btnStart.disabled = !canStart;
+  el.btnStart.textContent = snapshot.state === 'paused' ? '继续上传' : '开始上传';
+  el.btnPause.disabled = snapshot.state !== 'uploading';
+  el.btnCancel.disabled = !(busy || snapshot.state === 'paused');
+  el.btnRetry.disabled = busy || snapshot.state === 'paused' || snapshot.failures.length === 0;
+  el.btnClear.disabled = busy;
+  if (snapshot.state === 'preparing') {
+    el.btnDownload.hidden = true;
+    el.btnDownload.removeAttribute('href');
+  }
+  renderProgress(snapshot);
+}
+
+function renderFileMeta(source) {
+  el.metaName.textContent = source.name;
+  el.metaSize.textContent = fmtBytes(source.size);
+  el.metaSource.textContent = source.source === 'virtual' ? `虚拟文件 seed=${source.seed}` : '真实文件';
+  el.metaKey.textContent = '计算中…';
+}
+
+function resetMatrix(totalChunks) {
+  matrixCells = [];
+  el.chunkMatrix.replaceChildren();
+  if (!totalChunks) {
+    el.matrixHint.hidden = false;
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  for (let index = 0; index < totalChunks; index += 1) {
+    const cell = document.createElement('div');
+    cell.className = 'chunk';
+    cell.dataset.status = 'pending';
+    cell.setAttribute('role', 'listitem');
+    cell.setAttribute('aria-label', `分片 ${index}，待上传`);
+    cell.title = `分片 ${index}，待上传`;
+    cell.addEventListener('click', () => {
+      if (cell.dataset.status === 'failed') {
+        uploader.retryFailed();
+        return;
+      }
+      log('info', `分片 ${index}：${CHUNK_LABEL[cell.dataset.status] || cell.dataset.status}`);
+    });
+    fragment.append(cell);
+    matrixCells.push(cell);
+  }
+  el.chunkMatrix.append(fragment);
+  el.matrixHint.hidden = true;
+}
+
+function setChunkStatus(index, next) {
+  const cell = matrixCells[index];
+  if (!cell) return;
+  cell.dataset.status = next;
+  cell.title = `分片 ${index}，${CHUNK_LABEL[next] || next}`;
+  cell.setAttribute('aria-label', cell.title);
+}
+
+async function useSource(source) {
+  try {
+    await uploader.selectSource(source);
+  } catch (error) {
+    log('error', error.message);
+    return;
+  }
+  currentSource = source;
+  speedSample = { time: 0, bytes: 0, speed: 0 };
+  renderFileMeta(source);
+  resetMatrix(0);
+  el.btnDownload.hidden = true;
+  el.btnDownload.removeAttribute('href');
+  el.progressBar.style.width = '0%';
+  el.progressText.textContent = '0%';
+  renderState(uploader.getSnapshot());
+  const key = await uploader.ensureFingerprint();
+  el.metaKey.textContent = key.slice(0, 16);
+  log('info', `已选择 ${source.name}（${fmtBytes(source.size)}）`);
+}
+
+async function startUpload() {
+  if (!currentSource) return;
+  applyConfig();
+  speedSample = { time: 0, bytes: 0, speed: 0 };
+  try {
+    await uploader.start();
+  } catch (error) {
+    log('error', `启动失败：${error.message}`);
+    renderState(uploader.getSnapshot());
+  }
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem('toolbox.theme', theme);
+  } catch (error) {
+    /* 隐私模式下写入失败可以忽略 */
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#f3f5f8' : '#0f1115');
+  el.themeToggle.textContent = theme === 'light' ? '🌙' : '☀️';
+}
+
+el.themeToggle.addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+});
+applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+
+el.btnUseVirtual.addEventListener('click', async () => {
+  const size = Number(el.virtualSize.value);
+  const seed = (Math.random() * 0x100000000) >>> 0;
+  await useSource(fromVirtual(size, seed));
+});
+
+el.btnPickReal.addEventListener('click', () => el.realFileInput.click());
+
+el.realFileInput.addEventListener('change', async () => {
+  const file = el.realFileInput.files && el.realFileInput.files[0];
+  el.realFileInput.value = '';
+  if (!file) return;
+  await useSource(fromFile(file));
+});
+
+el.preset.addEventListener('change', () => {
+  const preset = PRESETS[el.preset.value] || PRESETS.normal;
+  el.bandwidth.value = String(preset.bandwidth);
+  el.failureRate.value = String(preset.failureRate);
+  applyConfig();
+});
+
+el.btnStart.addEventListener('click', async () => {
+  if (!currentSource) return;
+  if (uploader.getState() === UPLOAD_STATE.paused) {
+    try {
+      await uploader.resume();
+    } catch (error) {
+      log('error', `继续失败：${error.message}`);
+      renderState(uploader.getSnapshot());
+    }
+    return;
+  }
+  await startUpload();
+});
+
+el.btnPause.addEventListener('click', () => uploader.pause());
+el.btnCancel.addEventListener('click', async () => {
+  if (!window.confirm('将删除服务端已上传的分片，确定取消？')) return;
+  await uploader.cancel();
+});
+el.btnRetry.addEventListener('click', () => uploader.retryFailed());
+
+uploader.on('state', renderState);
+uploader.on('progress', renderState);
+uploader.on('log', ({ level, text }) => log(level, text));
+uploader.on('chunk', ({ index, status }) => setChunkStatus(index, status));
+uploader.on('session', (snapshot) => {
+  resetMatrix(snapshot.totalChunks);
+  if (snapshot.session) {
+    snapshot.session.received.forEach((index) => setChunkStatus(index, 'done'));
+    log('info', `服务端会话 ${snapshot.session.id.slice(0, 8)}，chunkSize=${snapshot.session.chunkSize}`);
+  }
+});
+uploader.on('done', ({ url, size, name }) => {
+  el.btnDownload.href = url;
+  el.btnDownload.download = name;
+  el.btnDownload.hidden = false;
+  log('success', `可下载 ${name}（${fmtBytes(size)}）`);
+});
+uploader.on('error', ({ message }) => log('error', message));
+
+window.addEventListener('beforeunload', (event) => {
+  const state = uploader.getState();
+  if (state === 'uploading' || state === 'preparing' || state === 'completing') {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
+
+applyConfig();
+renderState(uploader.getSnapshot());
+log('info', '就绪：先选择虚拟文件或真实文件');
