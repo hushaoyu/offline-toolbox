@@ -271,6 +271,8 @@ async function useSource(source) {
   }
   if (token !== sourceToken) return false;
   currentFileKey = key;
+  // 指纹就绪后立即刷新面板：清理按钮的禁用态与未完成会话计数都依赖 currentFileKey。
+  renderServer(uploader.getSnapshot());
   if (key.startsWith('fallback:')) {
     log('warn', '当前浏览器不支持 crypto.subtle，已降级为弱指纹');
     el.metaKey.textContent = 'fallback（弱指纹）';
@@ -531,6 +533,13 @@ $('btnRecoveryDiscard').addEventListener('click', async () => {
 
 $('btnCleanupOthers').addEventListener('click', async () => {
   const targets = incompleteSessions.filter((item) => item.fileKey !== currentFileKey);
+  if (targets.length === 0) return;
+  const hasCurrent = Boolean(currentFileKey);
+  const hint = hasCurrent
+    ? `将删除 ${targets.length} 个其它未完成会话（保留当前文件），确定？`
+    : `将删除全部 ${targets.length} 个未完成会话，确定？`;
+  if (!window.confirm(hint)) return;
+  const keepRecovery = Boolean(recoverySession) && !targets.some((item) => item.id === recoverySession.id);
   let removed = 0;
   for (const item of targets) {
     try {
@@ -540,7 +549,7 @@ $('btnCleanupOthers').addEventListener('click', async () => {
       log('warn', `清理会话 ${item.id.slice(0, 8)} 失败：${error.message}`);
     }
   }
-  hideRecovery();
+  if (!keepRecovery) hideRecovery();
   await refreshIncompleteSessions();
   refreshStorage();
   if (removed > 0) log('success', `已清理 ${removed} 个未完成会话`);
