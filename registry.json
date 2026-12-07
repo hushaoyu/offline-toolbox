@@ -7,7 +7,7 @@
       "desc": "粘贴或拖入 Markdown，一键复制富文本，粘进 OneNote 保留标题、列表、代码块和表格样式；也支持 ?src= 直接打开仓库内文档。",
       "icon": "MD",
       "entry": "./tools/markdown-onenote/index.html",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "size": "约 58 KB",
       "tags": ["Markdown", "OneNote", "剪贴板"],
       "recommended": true,
@@ -61,6 +61,20 @@
         "./tools/upload-lab/virtual-file.js",
         "./tools/upload-lab/app.js"
       ]
+    }
+  ],
+  "documents": [
+    {
+      "id": "upload-lab-design",
+      "title": "大文件上传实验室 · 设计文档",
+      "desc": "上传实验室的架构、状态机、分片协议与边界设计。",
+      "path": "./docs/tools/upload-lab/design.md"
+    },
+    {
+      "id": "upload-lab-plan",
+      "title": "大文件上传实验室 · 实施计划",
+      "desc": "任务拆分、验收清单与分阶段落地计划。",
+      "path": "./docs/tools/upload-lab/plan.md"
     }
   ]
 }

@@ -195,6 +195,12 @@
     }
   }
 
+  /* 只读预览（?view=preview）：隐藏源文本与分栏，预览占满 */
+  body[data-view="preview"] .pane-src,
+  body[data-view="preview"] .divider,
+  body[data-view="preview"] #mobileTabs { display: none; }
+  body[data-view="preview"] .pane-preview { flex: 1 1 100%; min-width: 0; display: flex; }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
   }
@@ -265,10 +271,18 @@ const sum = (a, b) => a + b;
   var status = document.getElementById('status');
 
   var params = new URLSearchParams(location.search);
+  var readMode = params.get('view') === 'preview';
 
   // 嵌在工具集 iframe 里时，壳已有返回按钮，避免重复占位。
   if (params.has('embed')) {
     document.querySelector('header .back').style.display = 'none';
+  }
+
+  // 只读预览：隐藏源文本栏，只保留预览和复制。
+  if (readMode) {
+    document.body.dataset.view = 'preview';
+    document.getElementById('clearBtn').style.display = 'none';
+    document.querySelector('header .hint').textContent = '只读预览 · 可复制富文本到 OneNote';
   }
 
   src.value = document.getElementById('default-md').textContent.replace(/^\n/, '');
@@ -415,7 +429,7 @@ const sum = (a, b) => a + b;
   var narrow = window.matchMedia('(max-width: 768px)');
 
   /* 移动端：源文本 / 预览 分页切换 */
-  document.body.dataset.pane = 'src';
+  document.body.dataset.pane = readMode ? 'preview' : 'src';
   var tabs = document.querySelectorAll('#mobileTabs .tab');
   Array.prototype.forEach.call(tabs, function (tab) {
     tab.addEventListener('click', function () {

@@ -389,6 +389,9 @@
       <button type="button" class="nav-item" data-target="recommend">
         <span aria-hidden="true">推荐</span><span class="nav-count" id="navRecommendCount">0</span>
       </button>
+      <button type="button" class="nav-item" data-target="docs">
+        <span aria-hidden="true">文档</span><span class="nav-count" id="navDocsCount">0</span>
+      </button>
     </nav>
     <div class="side-status">
       <span class="status-dot" aria-hidden="true"></span><span>本地可用</span>
@@ -427,6 +430,13 @@
         <div class="grid" id="recommendGrid"></div>
         <p class="empty" id="loadError" hidden></p>
       </section>
+      <section class="block" id="docs" hidden>
+        <div class="block-head">
+          <h2 class="block-title">文档</h2>
+          <span class="block-rule"></span><span class="block-count" id="docsMeta">0</span>
+        </div>
+        <div class="grid" id="docsGrid"></div>
+      </section>
     </main>
 
     <footer id="homeFooter"><span>工具按需下载，已安装的会缓存到本地，断网也能打开。</span><span id="appVersion"></span></footer>
@@ -458,6 +468,7 @@
 <script>
   var STORE_KEY = 'toolbox.installed.v1';
   var registry = [];
+  var documents = [];
   var installed = readInstalled();
 
   var installedGrid = document.getElementById('installedGrid');
@@ -468,6 +479,10 @@
   var recommendMeta = document.getElementById('recommendMeta');
   var navInstalledCount = document.getElementById('navInstalledCount');
   var navRecommendCount = document.getElementById('navRecommendCount');
+  var navDocsCount = document.getElementById('navDocsCount');
+  var docsGrid = document.getElementById('docsGrid');
+  var docsMeta = document.getElementById('docsMeta');
+  var docsSection = document.getElementById('docs');
   var toolTotal = document.getElementById('toolTotal');
   var loadError = document.getElementById('loadError');
   var toolView = document.getElementById('toolView');
@@ -623,6 +638,60 @@
     return card;
   }
 
+  function makeDocCard(doc) {
+    var card = document.createElement('article');
+    card.className = 'card';
+    card.addEventListener('click', function (event) {
+      if (event.target.closest('button')) return;
+      location.hash = '#/doc/' + doc.id;
+    });
+
+    var cardTop = document.createElement('div');
+    cardTop.className = 'card-top';
+    var badge = document.createElement('div');
+    badge.className = 'badge';
+    badge.textContent = 'MD';
+    var kind = document.createElement('span');
+    kind.className = 'card-kind';
+    kind.textContent = 'DOC';
+    cardTop.appendChild(badge);
+    cardTop.appendChild(kind);
+
+    var title = document.createElement('h2');
+    title.textContent = doc.title;
+
+    var desc = document.createElement('p');
+    desc.className = 'desc';
+    desc.textContent = doc.desc || '';
+
+    var meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = doc.path.replace(/^\.\//, '');
+
+    var actions = document.createElement('div');
+    actions.className = 'actions';
+    var openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'primary';
+    openBtn.textContent = '阅读';
+    openBtn.addEventListener('click', function () { location.hash = '#/doc/' + doc.id; });
+    actions.appendChild(openBtn);
+
+    card.appendChild(cardTop);
+    card.appendChild(title);
+    card.appendChild(desc);
+    card.appendChild(meta);
+    card.appendChild(actions);
+    return card;
+  }
+
+  function renderDocs() {
+    docsGrid.replaceChildren.apply(docsGrid, documents.map(makeDocCard));
+    docsMeta.textContent = documents.length;
+    navDocsCount.textContent = documents.length;
+    docsSection.hidden = documents.length === 0;
+  }
+
   function render() {
     var owned = installed
       .map(function (item) { return findTool(item.id); })
@@ -641,31 +710,54 @@
     navRecommendCount.textContent = rest.length;
     toolTotal.textContent = registry.length + ' TOOLS';
     loadError.hidden = true;
+    renderDocs();
+  }
+
+  function showToolFrame(title, url, hintText, hintState) {
+    document.getElementById('toolTitle').textContent = title;
+    var hint = document.getElementById('toolHint');
+    hint.textContent = hintText;
+    hint.dataset.state = hintState;
+    if (!frame) {
+      frame = document.createElement('iframe');
+      frame.id = 'toolFrame';
+      frame.title = title;
+      frame.src = url;
+      toolView.appendChild(frame);
+    } else if (frame.getAttribute('src') !== url) {
+      frame.title = title;
+      frame.src = url;
+    }
+    document.body.dataset.view = 'tool';
   }
 
   function openTool(id) {
     var tool = findTool(id);
     if (!tool) { location.hash = ''; return; }
-    document.getElementById('toolTitle').textContent = tool.name;
-    var hint = document.getElementById('toolHint');
-    var ready = isInstalled(tool);
-    hint.textContent = ready ? '已安装 · 离线可用' : '未安装 · 需联网';
-    hint.dataset.state = ready ? 'ready' : 'online';
     var params = [];
     if (tool.version) params.push('v=' + encodeURIComponent(tool.version));
     params.push('embed=1');
     var url = tool.entry + (tool.entry.indexOf('?') > -1 ? '&' : '?') + params.join('&');
-    if (!frame) {
-      frame = document.createElement('iframe');
-      frame.id = 'toolFrame';
-      frame.title = tool.name;
-      frame.src = url;
-      toolView.appendChild(frame);
-    } else if (frame.getAttribute('src') !== url) {
-      frame.title = tool.name;
-      frame.src = url;
+    var ready = isInstalled(tool);
+    showToolFrame(tool.name, url, ready ? '已安装 · 离线可用' : '未安装 · 需联网', ready ? 'ready' : 'online');
+  }
+
+  // 文档中心：用 markdown-onenote 的只读预览模式（view=preview）打开文档。
+  // 文档 path 相对站点根，转成相对工具页的 ../../ 路径传给 ?src=。
+  function openDoc(id) {
+    var doc = null;
+    for (var i = 0; i < documents.length; i++) {
+      if (documents[i].id === id) { doc = documents[i]; break; }
     }
-    document.body.dataset.view = 'tool';
+    if (!doc) { location.hash = ''; return; }
+    var tool = findTool('markdown-onenote');
+    var entry = tool ? tool.entry : './tools/markdown-onenote/index.html';
+    var src = '../../' + doc.path.replace(/^\.\//, '');
+    var params = [];
+    if (tool && tool.version) params.push('v=' + encodeURIComponent(tool.version));
+    params.push('embed=1', 'view=preview', 'src=' + encodeURIComponent(src));
+    var url = entry + (entry.indexOf('?') > -1 ? '&' : '?') + params.join('&');
+    showToolFrame(doc.title, url, '文档 · 只读预览', 'ready');
   }
 
   function closeTool() {
@@ -677,8 +769,10 @@
   }
 
   function route() {
-    var match = location.hash.match(/^#\/tool\/([\w-]+)$/);
-    if (match) openTool(match[1]);
+    var toolMatch = location.hash.match(/^#\/tool\/([\w-]+)$/);
+    if (toolMatch) { openTool(toolMatch[1]); return; }
+    var docMatch = location.hash.match(/^#\/doc\/([\w-]+)$/);
+    if (docMatch) openDoc(docMatch[1]);
     else closeTool();
   }
 
@@ -738,6 +832,7 @@
     })
     .then(function (data) {
       registry = data.tools || [];
+      documents = data.documents || [];
       render();
       route();
     })

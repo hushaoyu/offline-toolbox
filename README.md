@@ -7,10 +7,11 @@
 ```
 .
 ├── index.html              # 壳：工具清单、安装状态、iframe 容器
-├── registry.json           # 工具注册表（推荐列表）
+├── registry.json           # 工具注册表（工具 + 文档清单）
 ├── manifest.webmanifest    # PWA 清单
 ├── sw.js                   # Service Worker
 ├── icons/
+├── docs/                   # 工具文档（Markdown）
 └── tools/
     ├── markdown-onenote/   # 约 58 KB
     ├── face-note/          # 约 2.3 MB（Vue 3 + Vite 构建产物）
@@ -32,13 +33,14 @@
 
 ## 工具文档
 
-- [大文件上传实验室 · 设计文档](docs/tools/upload-lab/design.md)
-- [大文件上传实验室 · 实施计划](docs/tools/upload-lab/plan.md)
+文档清单登记在 [registry.json](./registry.json) 的 `documents` 字段。首页「文档」区块点击「阅读」，会用 Markdown → OneNote 的只读预览模式（`?view=preview`）打开：隐藏源文本，只保留预览和「复制富文本」，可直接粘进 OneNote。
 
-想在浏览器里阅读，并用「复制富文本」贴进 OneNote：
+| 文档 | 直接打开 |
+| --- | --- |
+| [大文件上传实验室 · 设计文档](docs/tools/upload-lab/design.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/design.md&view=preview) |
+| [大文件上传实验室 · 实施计划](docs/tools/upload-lab/plan.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/plan.md&view=preview) |
 
-- [打开设计文档](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/design.md)
-- [打开实施计划](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/plan.md)
+新增文档：把 `.md` 放进 `docs/`，在 `documents` 里登记 `id / title / desc / path`（`path` 相对站点根，如 `./docs/xxx.md`）即可。
 
 ## 本地预览
 
@@ -89,6 +91,7 @@ python -m http.server 8765
 
 - 改了壳：递增 [sw.js](./sw.js) 里的 `VERSION`（`v2` → `v3`）
 - 改了工具：递增 `registry.json` 里该工具的 `version`，首页会出现「更新」按钮
+- 改了文档：文档 md 会被 SW 缓存，递增 `VERSION` 才会刷新已缓存的旧内容
 - 工具自带的 Service Worker（如 face-note）保留不动，它只作用于自己的子路径，和根 SW 不冲突
 
 ## 体积说明
