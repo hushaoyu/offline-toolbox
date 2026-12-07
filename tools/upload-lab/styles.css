@@ -9,10 +9,10 @@
   --text: #e9edf5;
   --muted: #98a2b3;
   --faint: #6b7484;
-  --accent: #6ea8fe;
-  --accent-soft: rgba(110, 168, 254, 0.14);
-  --accent-line: rgba(110, 168, 254, 0.4);
-  --primary-text: #0b1220;
+  --accent: #4ec9b0;
+  --accent-soft: rgba(78, 201, 176, 0.12);
+  --accent-line: rgba(78, 201, 176, 0.42);
+  --primary-text: #08231e;
   --success: #3ecf8e;
   --danger: #ff6b6b;
   --warning: #f5b849;
@@ -39,9 +39,9 @@
   --text: #141a24;
   --muted: #5b6678;
   --faint: #8a94a6;
-  --accent: #2563eb;
-  --accent-soft: rgba(37, 99, 235, 0.1);
-  --accent-line: rgba(37, 99, 235, 0.35);
+  --accent: #0d9488;
+  --accent-soft: rgba(13, 148, 136, 0.1);
+  --accent-line: rgba(13, 148, 136, 0.35);
   --primary-text: #ffffff;
   --success: #10a36a;
   --danger: #d64545;
@@ -231,6 +231,7 @@ button.ghost, a.ghost { background: transparent; }
 }
 .chunk {
   aspect-ratio: 1 / 1;
+  border: 1px solid var(--border);
   border-radius: 3px;
   background: var(--chunk-pending);
   transition: background 0.15s ease;
@@ -294,9 +295,8 @@ button.ghost, a.ghost { background: transparent; }
 }
 .recovery p { margin: 0; font-size: 13px; color: var(--text); }
 .recovery-actions { display: flex; gap: 8px; }
-/* 显式 display 会覆盖 UA 的 [hidden] 规则，这里按壳的既有做法补回。 */
-.recovery[hidden],
-a.button[hidden] { display: none; }
+/* 显式 display 会覆盖 UA 的 [hidden]，统一兜底。 */
+[hidden] { display: none !important; }
 
 @media (max-width: 900px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
