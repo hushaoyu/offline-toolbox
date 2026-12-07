@@ -237,6 +237,7 @@ async function useSource(source) {
   }
   if (token !== sourceToken) return;
   currentSource = source;
+  hideRecovery();
   speedSample = { time: 0, bytes: 0, speed: 0 };
   renderFileMeta(source);
   resetMatrix(0);
@@ -308,7 +309,32 @@ el.realFileInput.addEventListener('change', async () => {
   const file = el.realFileInput.files && el.realFileInput.files[0];
   el.realFileInput.value = '';
   if (!file) return;
-  await useSource(fromFile(file));
+  const source = fromFile(file);
+  if (pendingRealRecovery) {
+    const expected = pendingRealRecovery;
+    pendingRealRecovery = null;
+    let key = '';
+    try {
+      key = await source.fingerprint();
+    } catch (error) {
+      log('error', `指纹计算失败，已放弃恢复：${error.message}`);
+      return;
+    }
+    el.metaKey.textContent = key.slice(0, 8);
+    if (key !== expected.fileKey) {
+      log('error', '文件指纹不一致，不是同一个文件，已放弃恢复');
+      return;
+    }
+    el.chunkSize.value = String(expected.chunkSize);
+    await useSource(source);
+    await startUpload();
+    return;
+  }
+  await useSource(source);
+});
+
+el.realFileInput.addEventListener('cancel', () => {
+  pendingRealRecovery = null;
 });
 
 el.preset.addEventListener('change', () => {
@@ -336,17 +362,28 @@ el.btnPause.addEventListener('click', () => uploader.pause());
 el.btnCancel.addEventListener('click', async () => {
   if (!window.confirm('将删除服务端已上传的分片，确定取消？')) return;
   await uploader.cancel();
+  refreshStorage();
 });
 el.btnRetry.addEventListener('click', () => uploader.retryFailed());
 
-uploader.on('state', renderState);
-uploader.on('progress', renderState);
+uploader.on('state', (snapshot) => {
+  renderState(snapshot);
+  renderServer(snapshot);
+});
+uploader.on('progress', (snapshot) => {
+  renderState(snapshot);
+  renderServer(snapshot);
+});
 uploader.on('log', ({ level, text }) => log(level, text));
 uploader.on('chunk', ({ index, status }) => setChunkStatus(index, status));
 uploader.on('session', (snapshot) => {
   resetMatrix(snapshot.totalChunks);
   if (snapshot.session) {
     snapshot.session.received.forEach((index) => setChunkStatus(index, 'done'));
+  }
+  renderServer(snapshot);
+  refreshStorage();
+  if (snapshot.session) {
     log('info', `服务端会话 ${snapshot.session.id.slice(0, 8)}，chunkSize=${snapshot.session.chunkSize}`);
   }
 });
@@ -355,8 +392,102 @@ uploader.on('done', ({ url, size, name }) => {
   el.btnDownload.download = name;
   el.btnDownload.hidden = false;
   log('success', `可下载 ${name}（${fmtBytes(size)}）`);
+  refreshStorage();
 });
 uploader.on('error', ({ message }) => log('error', message));
+
+let recoverySession = null;
+let pendingRealRecovery = null;
+
+function renderServer(snapshot) {
+  const session = snapshot.session;
+  $('srvId').textContent = session ? session.id.slice(0, 8) : '—';
+  $('srvChunk').textContent = session ? `${session.chunkSize} B` : '—';
+  $('srvProgress').textContent = session
+    ? `${session.received.length} / ${session.totalChunks}（${fmtBytes(session.receivedBytes)}）`
+    : '—';
+  $('srvStatus').textContent = session ? session.status : '无会话';
+}
+
+async function refreshStorage() {
+  const cell = $('srvUsage');
+  try {
+    const info = await server.estimateStorage();
+    if (!info.supported) {
+      cell.textContent = '不可用';
+      return;
+    }
+    cell.textContent = `${fmtBytes(info.usage)} / ${fmtBytes(info.quota)}`;
+  } catch (error) {
+    log('warn', `读取存储用量失败：${error.message}`);
+  }
+}
+
+function hideRecovery() {
+  recoverySession = null;
+  $('recoveryBanner').hidden = true;
+}
+
+async function checkRecovery() {
+  let sessions = [];
+  try {
+    sessions = await server.listIncompleteSessions();
+  } catch (error) {
+    log('error', `IndexedDB 不可用：${error.message}`);
+    return;
+  }
+  const latest = sessions[0];
+  if (!latest) return;
+  recoverySession = latest;
+  $('recoveryBanner').hidden = false;
+  $('recoveryText').textContent =
+    `发现未完成上传：${latest.name}，已收 ${latest.received.length}/${latest.totalChunks} 片` +
+    `（${fmtBytes(latest.receivedBytes)}），共 ${sessions.length} 个未完成会话`;
+}
+
+async function resumeRecovery() {
+  if (!recoverySession) return;
+  const target = recoverySession;
+  if (target.source === 'virtual') {
+    el.chunkSize.value = String(target.chunkSize);
+    await useSource(fromVirtual(target.size, target.seed));
+    await startUpload();
+    return;
+  }
+  pendingRealRecovery = target;
+  el.realFileInput.click();
+}
+
+$('btnRecoveryResume').addEventListener('click', resumeRecovery);
+
+$('btnRecoveryDiscard').addEventListener('click', async () => {
+  if (!recoverySession) return;
+  try {
+    await server.cancelSession(recoverySession.id);
+    log('warn', '已删除未完成会话');
+  } catch (error) {
+    log('warn', `会话已不存在：${error.message}`);
+  }
+  hideRecovery();
+  renderServer(uploader.getSnapshot());
+  refreshStorage();
+});
+
+el.btnClear.addEventListener('click', async () => {
+  if (!window.confirm('将删除本工具在 IndexedDB 中的全部上传数据，继续？')) return;
+  const state = uploader.getState();
+  if (['uploading', 'preparing', 'pausing', 'completing'].includes(state)) return;
+  if (['uploading', 'pausing', 'paused'].includes(state)) await uploader.cancel();
+  await server.clearAll();
+  el.logList.replaceChildren();
+  log('success', '已清理全部上传数据');
+  hideRecovery();
+  if (currentSource) await uploader.selectSource(currentSource);
+  resetMatrix(0);
+  renderState(uploader.getSnapshot());
+  renderServer(uploader.getSnapshot());
+  refreshStorage();
+});
 
 window.addEventListener('beforeunload', (event) => {
   const state = uploader.getState();
@@ -368,4 +499,10 @@ window.addEventListener('beforeunload', (event) => {
 
 applyConfig();
 renderState(uploader.getSnapshot());
+renderServer(uploader.getSnapshot());
 log('info', '就绪：先选择虚拟文件或真实文件');
+
+if (new URLSearchParams(location.search).get('embed') === '1') el.backLink.hidden = true;
+
+checkRecovery();
+refreshStorage();
