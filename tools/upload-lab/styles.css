@@ -16,7 +16,7 @@
   --success: #3ecf8e;
   --danger: #ff6b6b;
   --warning: #f5b849;
-  --chunk-pending: #262d3b;
+  --chunk-pending: #5c6779;
   --chunk-active: var(--accent);
   --chunk-done: var(--success);
   --chunk-failed: var(--danger);
@@ -46,7 +46,7 @@
   --success: #10a36a;
   --danger: #d64545;
   --warning: #b7791f;
-  --chunk-pending: #e6eaf1;
+  --chunk-pending: #8491a5;
 }
 
 * { box-sizing: border-box; }
@@ -236,10 +236,18 @@ button.ghost, a.ghost { background: transparent; }
   background: var(--chunk-pending);
   transition: background 0.15s ease;
 }
-.chunk[data-status="active"] { background: var(--chunk-active); }
+.chunk[data-status="active"] {
+  background: var(--chunk-active);
+  animation: chunk-pulse 1.1s ease-in-out infinite;
+}
 .chunk[data-status="done"] { background: var(--chunk-done); }
 .chunk[data-status="failed"] { background: var(--chunk-failed); }
 .chunk[data-status="paused"] { background: var(--chunk-paused); }
+
+@keyframes chunk-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .45; }
+}
 
 .cards {
   display: grid;
