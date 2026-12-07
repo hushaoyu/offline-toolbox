@@ -182,11 +182,18 @@ export function createUploader(server, options = {}) {
     abortAll();
   }
 
-  /** 进入错误态并广播错误事件。 */
-  function failError(err, prefix) {
+  /**
+   * 进入错误态并广播错误事件。
+   * HTTP 失败统一输出一条「前缀 状态码 耗时ms 消息」，避免与调用方重复记录。
+   * @param {Error} err 失败原因
+   * @param {string} prefix 方法 + 路径，如 GET  /upload/status
+   * @param {number} [elapsed] 请求耗时（ms）；非 HTTP 场景省略
+   */
+  function failError(err, prefix, elapsed) {
     error = err;
     setState(UPLOAD_STATE.error);
-    log('error', `${prefix} ${err.status || ''} ${err.message}`);
+    const timing = typeof elapsed === 'number' ? `${Math.round(elapsed)}ms` : '—';
+    log('error', `${prefix} ${err.status || 'ERR'} ${timing} ${err.message}`);
     emit('error', { message: err.message });
   }
 
@@ -198,11 +205,18 @@ export function createUploader(server, options = {}) {
     if (!session) return;
     const id = session.id;
     session = null;
+    const started = performance.now();
     try {
       await server.cancelSession(id);
-      log('success', `CANCEL 回滚初始化会话 ${id.slice(0, 8)}`);
+      log(
+        'success',
+        `DELETE /upload/session 200 ${Math.round(performance.now() - started)}ms 回滚初始化会话 ${id.slice(0, 8)}`,
+      );
     } catch (err) {
-      log('error', `DELETE /upload/session ${err.status || 'ERR'} ${err.message}`);
+      log(
+        'error',
+        `DELETE /upload/session ${err.status || 'ERR'} ${Math.round(performance.now() - started)}ms ${err.message}`,
+      );
     }
   }
 
@@ -237,6 +251,7 @@ export function createUploader(server, options = {}) {
       active.set(index, controller);
       const start = index * chunkSize;
       const blob = source.slice(start, Math.min(start + chunkSize, source.size));
+      const started = performance.now();
       try {
         const updated = await server.putChunk({
           sessionId: session.id,
@@ -250,7 +265,10 @@ export function createUploader(server, options = {}) {
         settlePause();
         failures.delete(index);
         setChunk(index, 'done');
-        log('success', `PUT  /upload/chunk/${index} 200 ${blob.size} B`);
+        log(
+          'success',
+          `PUT  /upload/chunk/${index} 200 ${Math.round(performance.now() - started)}ms ${blob.size} B`,
+        );
         emit('progress', snapshot());
         return;
       } catch (err) {
@@ -260,6 +278,7 @@ export function createUploader(server, options = {}) {
           settlePause();
           return;
         }
+        const elapsed = Math.round(performance.now() - started);
         if (err && err.name === 'QuotaExceededError') {
           if (canceled) return;
           if (halted) {
@@ -269,7 +288,7 @@ export function createUploader(server, options = {}) {
           halt();
           setChunk(index, 'pending');
           error = err;
-          log('error', `PUT  /upload/chunk/${index} 存储配额不足，停止上传`);
+          log('error', `PUT  /upload/chunk/${index} ERR ${elapsed}ms 存储配额不足，停止上传`);
           setState(UPLOAD_STATE.error);
           emit('error', { message: '存储配额不足：请减小文件/分片，或点「清理所有数据」后重试' });
           return;
@@ -283,7 +302,7 @@ export function createUploader(server, options = {}) {
           halt();
           setChunk(index, 'pending');
           error = err;
-          log('error', `PUT  /upload/chunk/${index} 404 会话已失效，停止上传`);
+          log('error', `PUT  /upload/chunk/${index} 404 ${elapsed}ms 会话已失效，停止上传`);
           setState(UPLOAD_STATE.error);
           emit('error', { message: err.message });
           return;
@@ -292,11 +311,14 @@ export function createUploader(server, options = {}) {
           failures.add(index);
           settlePause();
           setChunk(index, 'failed');
-          log('error', `PUT  /upload/chunk/${index} ${err.status || 'ERR'} 重试耗尽`);
+          log('error', `PUT  /upload/chunk/${index} ${err.status || 'ERR'} ${elapsed}ms 重试耗尽`);
           emit('progress', snapshot());
           return;
         }
-        log('warn', `PUT  /upload/chunk/${index} ${err.status || 'ERR'} 第 ${attempt + 1} 次失败，退避重试`);
+        log(
+          'warn',
+          `PUT  /upload/chunk/${index} ${err.status || 'ERR'} ${elapsed}ms 第 ${attempt + 1} 次失败，退避重试`,
+        );
         await sleep(backoff(attempt));
       }
     }
@@ -310,35 +332,47 @@ export function createUploader(server, options = {}) {
     if (canceled) return;
     const token = runToken;
     setState(UPLOAD_STATE.completing);
-    log('info', 'POST /upload/complete 合并分片');
     let latest;
+    const statusStarted = performance.now();
     try {
       latest = await server.getSession(session.id);
     } catch (err) {
       if (canceled || token !== runToken) return;
-      failError(err, 'GET  /upload/status');
+      failError(err, 'GET  /upload/status', performance.now() - statusStarted);
       return;
     }
     if (canceled || token !== runToken) return;
     session = latest;
+    log(
+      'info',
+      `GET  /upload/status 200 ${Math.round(performance.now() - statusStarted)}ms 已收 ${session.received.length}/${session.totalChunks}`,
+    );
     if (session.received.length !== session.totalChunks) {
       if (reconciled) {
-        failError(new Error(`合并前对账仍缺 ${session.totalChunks - session.received.length} 个分片`), 'RECONCILE');
+        failError(
+          new Error(`合并前对账仍缺 ${session.totalChunks - session.received.length} 个分片`),
+          'RECONCILE',
+        );
         return;
       }
       await reconcile(token, false);
       return;
     }
     let result;
+    const completeStarted = performance.now();
     try {
       result = await server.completeSession(session.id);
     } catch (err) {
       if (canceled || token !== runToken) return;
       if (err && err.status === 409 && !reconciled) {
+        log(
+          'warn',
+          `POST /upload/complete 409 ${Math.round(performance.now() - completeStarted)}ms ${err.message}`,
+        );
         await reconcile(token, true);
         return;
       }
-      failError(err, 'COMPLETE');
+      failError(err, 'POST /upload/complete', performance.now() - completeStarted);
       return;
     }
     if (canceled || token !== runToken) return;
@@ -346,7 +380,10 @@ export function createUploader(server, options = {}) {
     revokeUrl();
     objectUrl = URL.createObjectURL(result.blob);
     setState(UPLOAD_STATE.done);
-    log('success', `COMPLETE 校验通过 ${result.blob.size} B`);
+    log(
+      'success',
+      `POST /upload/complete 200 ${Math.round(performance.now() - completeStarted)}ms 合并 ${result.blob.size} B`,
+    );
     emit('done', { url: objectUrl, size: result.blob.size, name: session.name });
   }
 
@@ -358,15 +395,20 @@ export function createUploader(server, options = {}) {
   async function reconcile(token, refetch) {
     if (refetch) {
       let latest;
+      const statusStarted = performance.now();
       try {
         latest = await server.getSession(session.id);
       } catch (err) {
         if (canceled || token !== runToken) return;
-        failError(err, 'GET  /upload/status');
+        failError(err, 'GET  /upload/status', performance.now() - statusStarted);
         return;
       }
       if (canceled || token !== runToken) return;
       session = latest;
+      log(
+        'info',
+        `GET  /upload/status 200 ${Math.round(performance.now() - statusStarted)}ms 已收 ${session.received.length}/${session.totalChunks}`,
+      );
     }
     if (session.received.length === session.totalChunks) {
       await complete(true);
@@ -396,11 +438,21 @@ export function createUploader(server, options = {}) {
     canceled = false;
     halted = false;
     error = null;
+    revokeUrl();
     setState(UPLOAD_STATE.preparing);
     try {
       await ensureFingerprint();
       if (canceled || token !== runToken) return;
-      log('info', `POST /upload/init chunkSize=${settings.chunkSize}`);
+    } catch (err) {
+      if (canceled || token !== runToken) return;
+      error = err;
+      setState(UPLOAD_STATE.error);
+      log('error', `HASH 指纹计算失败：${err.message}`);
+      emit('error', { message: err.message });
+      return;
+    }
+    const initStarted = performance.now();
+    try {
       session = await server.initSession(
         {
           fileKey,
@@ -413,15 +465,23 @@ export function createUploader(server, options = {}) {
         },
         settings.chunkSize,
       );
-      if (canceled || token !== runToken) {
-        await discardSession();
-        return;
-      }
+      log(
+        'info',
+        `POST /upload/init 200 ${Math.round(performance.now() - initStarted)}ms chunkSize=${settings.chunkSize}`,
+      );
     } catch (err) {
       if (canceled || token !== runToken) return;
       error = err;
       setState(UPLOAD_STATE.error);
+      log(
+        'error',
+        `POST /upload/init ${err.status || 'ERR'} ${Math.round(performance.now() - initStarted)}ms ${err.message}`,
+      );
       emit('error', { message: err.message });
+      return;
+    }
+    if (canceled || token !== runToken) {
+      await discardSession();
       return;
     }
     resetChunkStatus();
@@ -449,7 +509,7 @@ export function createUploader(server, options = {}) {
     paused = true;
     runToken += 1;
     setState(UPLOAD_STATE.pausing);
-    log('warn', `PAUSE 中止 ${active.size} 个在途分片`);
+    log('warn', `PAUSE — — 中止 ${active.size} 个在途分片`);
     abortAll();
     settlePause();
   }
@@ -461,19 +521,21 @@ export function createUploader(server, options = {}) {
     paused = false;
     halted = false;
     setState(UPLOAD_STATE.uploading);
-    log('info', 'GET  /upload/status 对账');
     let latest;
+    const statusStarted = performance.now();
     try {
       latest = await server.getSession(session.id);
     } catch (err) {
       if (canceled || token !== runToken) return;
-      error = err;
-      setState(UPLOAD_STATE.error);
-      emit('error', { message: err.message });
+      failError(err, 'GET  /upload/status', performance.now() - statusStarted);
       return;
     }
     if (canceled || token !== runToken) return;
     session = latest;
+    log(
+      'info',
+      `GET  /upload/status 200 ${Math.round(performance.now() - statusStarted)}ms 已收 ${session.received.length}/${session.totalChunks}`,
+    );
     resetChunkStatus();
     emit('session', snapshot());
     buildQueue();
@@ -502,12 +564,18 @@ export function createUploader(server, options = {}) {
     runToken += 1;
     setState(UPLOAD_STATE.pausing);
     abortAll();
-    log('warn', 'DELETE /upload/session 删除会话与分片');
+    const started = performance.now();
     try {
       await server.cancelSession(session.id);
-      log('success', '已取消，服务端数据已清理');
+      log(
+        'success',
+        `DELETE /upload/session 200 ${Math.round(performance.now() - started)}ms 删除会话与分片`,
+      );
     } catch (err) {
-      log('error', `DELETE /upload/session ${err.status || 'ERR'} ${err.message}`);
+      log(
+        'error',
+        `DELETE /upload/session ${err.status || 'ERR'} ${Math.round(performance.now() - started)}ms ${err.message}`,
+      );
     }
     session = null;
     queue = [];

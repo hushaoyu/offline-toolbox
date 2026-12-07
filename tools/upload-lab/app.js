@@ -67,6 +67,14 @@ const el = {
   btnClear: $('btnClear'),
   chunkMatrix: $('chunkMatrix'),
   matrixHint: $('matrixHint'),
+  srvId: $('srvId'),
+  srvKey: $('srvKey'),
+  srvChunk: $('srvChunk'),
+  srvProgress: $('srvProgress'),
+  srvStatus: $('srvStatus'),
+  srvSessions: $('srvSessions'),
+  srvUsage: $('srvUsage'),
+  btnCleanupOthers: $('btnCleanupOthers'),
   logAuto: $('logAuto'),
   logList: $('logList'),
 };
@@ -75,6 +83,9 @@ const server = createMockServer();
 const uploader = createUploader(server);
 
 let currentSource = null;
+let currentFileKey = '';
+let incompleteSessions = [];
+let lastLoggedSessionId = '';
 let matrixCells = [];
 let speedSample = { time: 0, bytes: 0, speed: 0 };
 // 换源令牌：用于丢弃已完成但已过期的指纹计算回调，避免旧文件覆盖新文件元信息。
@@ -236,6 +247,7 @@ async function useSource(source) {
   }
   if (token !== sourceToken) return false;
   currentSource = source;
+  currentFileKey = '';
   hideRecovery();
   speedSample = { time: 0, bytes: 0, speed: 0 };
   renderFileMeta(source);
@@ -258,6 +270,7 @@ async function useSource(source) {
     return false;
   }
   if (token !== sourceToken) return false;
+  currentFileKey = key;
   if (key.startsWith('fallback:')) {
     log('warn', '当前浏览器不支持 crypto.subtle，已降级为弱指纹');
     el.metaKey.textContent = 'fallback（弱指纹）';
@@ -272,6 +285,11 @@ async function startUpload() {
   if (!currentSource) return;
   applyConfig();
   speedSample = { time: 0, bytes: 0, speed: 0 };
+  await refreshIncompleteSessions();
+  const others = incompleteSessions.filter((item) => item.fileKey !== currentFileKey);
+  if (others.length > 0) {
+    log('warn', `还有 ${others.length} 个未完成会话，可在服务端面板清理`);
+  }
   try {
     await uploader.start();
   } catch (error) {
@@ -366,6 +384,7 @@ el.btnPause.addEventListener('click', () => uploader.pause());
 el.btnCancel.addEventListener('click', async () => {
   if (!window.confirm('将删除服务端已上传的分片，确定取消？')) return;
   await uploader.cancel();
+  await refreshIncompleteSessions();
   refreshStorage();
 });
 el.btnRetry.addEventListener('click', () => uploader.retryFailed());
@@ -387,7 +406,9 @@ uploader.on('session', (snapshot) => {
   }
   renderServer(snapshot);
   refreshStorage();
-  if (snapshot.session) {
+  refreshIncompleteSessions();
+  if (snapshot.session && snapshot.session.id !== lastLoggedSessionId) {
+    lastLoggedSessionId = snapshot.session.id;
     log('info', `服务端会话 ${snapshot.session.id.slice(0, 8)}，chunkSize=${snapshot.session.chunkSize}`);
   }
 });
@@ -397,8 +418,8 @@ uploader.on('done', ({ url, size, name }) => {
   el.btnDownload.hidden = false;
   log('success', `可下载 ${name}（${fmtBytes(size)}）`);
   refreshStorage();
+  refreshIncompleteSessions();
 });
-uploader.on('error', ({ message }) => log('error', message));
 
 let recoverySession = null;
 let pendingRealRecovery = null;
@@ -406,16 +427,33 @@ let recoveryToken = 0;
 
 function renderServer(snapshot) {
   const session = snapshot.session;
-  $('srvId').textContent = session ? session.id.slice(0, 8) : '—';
-  $('srvChunk').textContent = session ? `${session.chunkSize} B` : '—';
-  $('srvProgress').textContent = session
+  el.srvId.textContent = session ? session.id.slice(0, 8) : '—';
+  el.srvKey.textContent = session && session.fileKey ? session.fileKey.slice(0, 8) : '—';
+  el.srvChunk.textContent = session ? `${session.chunkSize} B` : '—';
+  el.srvProgress.textContent = session
     ? `${session.received.length} / ${session.totalChunks}（${fmtBytes(session.receivedBytes)}）`
     : '—';
-  $('srvStatus').textContent = session ? session.status : '无会话';
+  el.srvStatus.textContent = session ? session.status : '无会话';
+  el.srvSessions.textContent = `${incompleteSessions.length} 个`;
+  el.btnCleanupOthers.disabled = !incompleteSessions.some(
+    (item) => item.fileKey !== currentFileKey,
+  );
+}
+
+/** 重新扫描服务端未完成会话，更新面板并返回最新列表。 */
+async function refreshIncompleteSessions() {
+  try {
+    incompleteSessions = await server.listIncompleteSessions();
+  } catch (error) {
+    log('warn', `读取未完成会话失败：${error.message}`);
+    return incompleteSessions;
+  }
+  renderServer(uploader.getSnapshot());
+  return incompleteSessions;
 }
 
 async function refreshStorage() {
-  const cell = $('srvUsage');
+  const cell = el.srvUsage;
   try {
     const info = await server.estimateStorage();
     if (!info.supported) {
@@ -445,13 +483,20 @@ async function checkRecovery() {
     return;
   }
   if (token !== recoveryToken) return;
+  incompleteSessions = sessions;
+  renderServer(uploader.getSnapshot());
   const latest = sessions[0];
-  if (!latest) return;
+  if (!latest) {
+    hideRecovery();
+    return;
+  }
   recoverySession = latest;
   $('recoveryBanner').hidden = false;
   $('recoveryText').textContent =
-    `发现未完成上传：${latest.name}，已收 ${latest.received.length}/${latest.totalChunks} 片` +
-    `（${fmtBytes(latest.receivedBytes)}），共 ${sessions.length} 个未完成会话`;
+    `发现未完成上传：${latest.name}（${fmtBytes(latest.size)}），` +
+    `已传 ${latest.received.length}/${latest.totalChunks} 片（${fmtBytes(latest.receivedBytes)}），` +
+    `更新于 ${new Date(latest.updatedAt).toLocaleString('zh-CN', { hour12: false })}，` +
+    `共 ${sessions.length} 个未完成会话`;
 }
 
 async function resumeRecovery() {
@@ -479,9 +524,26 @@ $('btnRecoveryDiscard').addEventListener('click', async () => {
     log('warn', `会话已不存在：${error.message}`);
   }
   hideRecovery();
+  await checkRecovery();
   renderServer(uploader.getSnapshot());
   refreshStorage();
-  checkRecovery();
+});
+
+$('btnCleanupOthers').addEventListener('click', async () => {
+  const targets = incompleteSessions.filter((item) => item.fileKey !== currentFileKey);
+  let removed = 0;
+  for (const item of targets) {
+    try {
+      await server.cancelSession(item.id);
+      removed += 1;
+    } catch (error) {
+      log('warn', `清理会话 ${item.id.slice(0, 8)} 失败：${error.message}`);
+    }
+  }
+  hideRecovery();
+  await refreshIncompleteSessions();
+  refreshStorage();
+  if (removed > 0) log('success', `已清理 ${removed} 个未完成会话`);
 });
 
 el.btnClear.addEventListener('click', async () => {
@@ -489,7 +551,13 @@ el.btnClear.addEventListener('click', async () => {
   const state = uploader.getState();
   if (['uploading', 'preparing', 'pausing', 'completing'].includes(state)) return;
   if (state === UPLOAD_STATE.paused) await uploader.cancel();
-  await server.clearAll();
+  try {
+    await server.clearAll();
+  } catch (error) {
+    log('error', `清理失败：${error.message}`);
+    return;
+  }
+  incompleteSessions = [];
   el.logList.replaceChildren();
   log('success', '已清理全部上传数据');
   hideRecovery();

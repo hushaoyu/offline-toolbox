@@ -58,7 +58,11 @@ async function sha256Hex(input) {
 
 async function composeFingerprint(meta, read) {
   const base = `${meta.name}|${meta.size}|${meta.lastModified}`;
-  if (!hasSubtle()) return `fallback:${base}`;
+  if (!hasSubtle()) {
+    // 虚拟文件的 name/lastModified 固定，降级公式必须带上 seed，
+    // 否则同尺寸不同 seed 会碰撞并复用同一会话、混传内容。真实文件无 seed，结果不变。
+    return `fallback:${base}${meta.seed !== undefined ? `|${meta.seed}` : ''}`;
+  }
   if (meta.size <= SAMPLE * 2) {
     const whole = await read(0, meta.size);
     return sha256Hex(new Blob([base, whole]));

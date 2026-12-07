@@ -188,11 +188,14 @@
       <h2 class="panel-title">服务端视角</h2>
       <dl class="meta-grid">
         <div><dt>会话</dt><dd id="srvId">—</dd></div>
+        <div><dt>fileKey</dt><dd id="srvKey">—</dd></div>
         <div><dt>chunkSize</dt><dd id="srvChunk">—</dd></div>
         <div><dt>已收</dt><dd id="srvProgress">—</dd></div>
         <div><dt>状态</dt><dd id="srvStatus">—</dd></div>
+        <div><dt>未完成会话</dt><dd id="srvSessions">—</dd></div>
         <div><dt>IndexedDB</dt><dd id="srvUsage">—</dd></div>
       </dl>
+      <button type="button" class="ghost" id="btnCleanupOthers" disabled>清理其它未完成会话</button>
     </section>
     <section class="panel">
       <div class="panel-head">
