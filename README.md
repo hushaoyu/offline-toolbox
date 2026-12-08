@@ -6,7 +6,7 @@
 
 ```
 .
-├── index.html              # 壳：工具清单、安装状态、iframe 容器
+├── index.html              # 壳：工具清单、安装状态、文档中心、iframe 容器
 ├── registry.json           # 工具注册表（工具 + 文档清单）
 ├── manifest.webmanifest    # PWA 清单
 ├── sw.js                   # Service Worker
@@ -35,9 +35,9 @@
 
 ## 工具文档
 
-文档清单登记在 [registry.json](./registry.json) 的 `documents` 字段。**只有登记过的文档才会出现在首页**——首页不扫描 `docs/` 目录，放了文件但没登记不会显示。
+文档清单登记在 [registry.json](./registry.json) 的 `documents` 字段。**只有登记过的文档才会出现在文档中心**——不扫描 `docs/` 目录，放了文件但没登记不会显示。
 
-首页「文档」区块按所属工具分组、以紧凑列表展示；点击「阅读」，会用 Markdown → OneNote 的只读预览模式（`?view=preview`）打开：隐藏源文本，只保留预览和「复制富文本」，可直接粘进 OneNote。
+文档中心是独立视图（路由 `#/docs`）：桌面端点侧栏「文档」进入，移动端点顶栏「文档」按钮进入；正文按所属工具分组、以紧凑列表展示，分组标题可点击折叠，页面只展示工具卡片，不再被文档列表拉长。点击「阅读」，会用 Markdown → OneNote 的只读预览模式（`?view=preview`）打开：隐藏源文本，只保留预览和「复制富文本」，可直接粘进 OneNote。
 
 ### 登记规范
 

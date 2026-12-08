@@ -240,7 +240,19 @@
 
   /* 文档区：按工具分组的紧凑列表 */
   .doc-groups { display: flex; flex-direction: column; gap: 22px; }
-  .doc-group-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .doc-group-head {
+    display: flex; align-items: baseline; gap: 8px; width: 100%;
+    margin-bottom: 8px; padding: 2px 0;
+    background: transparent; border: 0; color: inherit; font: inherit;
+    text-align: left; cursor: pointer;
+  }
+  .doc-group-caret {
+    width: 12px; flex: 0 0 auto; color: var(--faint);
+    font: 10px var(--mono); transition: transform .15s;
+  }
+  .doc-group.is-collapsed .doc-group-caret { transform: rotate(-90deg); }
+  .doc-group-head:hover .doc-group-title { color: var(--accent); }
+  .doc-group.is-collapsed .doc-list { display: none; }
   .doc-group-title { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
   .doc-group-count { font: 10px var(--mono); color: var(--faint); }
   .doc-list {
@@ -249,26 +261,35 @@
     border-radius: var(--radius); overflow: hidden;
   }
   .doc-row {
-    display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+    display: flex; align-items: center; gap: 12px; padding: 8px 14px;
     cursor: pointer; border-left: 2px solid transparent;
     transition: background .15s, border-color .15s;
   }
   .doc-row + .doc-row { border-top: 1px solid var(--border); }
   .doc-row:hover { background: var(--surface-2); border-left-color: var(--accent); }
   .doc-row-badge {
-    width: 28px; height: 28px; flex: 0 0 auto; display: grid; place-items: center;
-    border: 1px solid var(--accent-line); border-radius: 7px;
+    width: 24px; height: 24px; flex: 0 0 auto; display: grid; place-items: center;
+    border: 1px solid var(--accent-line); border-radius: 6px;
     background: var(--accent-soft); color: var(--accent);
-    font: 700 10px var(--mono);
+    font: 700 9px var(--mono);
   }
   .doc-row-body { flex: 1 1 auto; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-  .doc-row-title { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; }
+  .doc-row-title { font-size: 12.5px; font-weight: 500; color: var(--text); white-space: nowrap; }
   .doc-row-desc {
-    flex: 1 1 auto; font-size: 12px; color: var(--muted);
+    flex: 1 1 auto; font-size: 11.5px; color: var(--muted);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .doc-row-path { font: 10px var(--mono); color: var(--faint); white-space: nowrap; }
-  .doc-row .primary { min-height: 30px; padding: 5px 12px; flex: 0 0 auto; }
+  .doc-row .actions { margin-top: 0; }
+  .doc-row .primary { min-height: 26px; padding: 4px 10px; flex: 0 0 auto; }
+
+  /* 文档中心：独立视图，复用侧栏，仅切换主内容 */
+  #docsHeader, #docsMain { display: none; }
+  .docs-back, .mobile-docs { display: none; }
+  body[data-view="docs"] #homeHeader,
+  body[data-view="docs"] #homeView { display: none; }
+  body[data-view="docs"] #docsHeader { display: flex; }
+  body[data-view="docs"] #docsMain { display: block; }
 
   footer {
     padding: 12px 32px; border-top: 1px solid var(--border);
@@ -343,6 +364,8 @@
 
   @media (max-width: 899px) {
     .sidebar { display: none; }
+    .mobile-docs { display: inline-flex; }
+    .docs-back { display: inline-flex; }
     .mobile-brand {
       display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 auto;
       border: 1px solid var(--accent-line); border-radius: 8px;
@@ -378,11 +401,10 @@
     .actions button { flex: 1 1 0; min-height: 40px; font-size: 13px; }
 
     .doc-groups { gap: 18px; }
-    .doc-row { gap: 10px; padding: 12px 14px; }
+    .doc-row { gap: 10px; padding: 8px 12px; }
     .doc-row-path { display: none; }
     .doc-row-body { flex-direction: column; align-items: flex-start; gap: 3px; }
     .doc-row-desc { max-width: 100%; }
-    .doc-row .actions { margin-top: 0; }
     .doc-row .actions button { flex: 0 0 auto; min-height: 34px; font-size: 12px; }
 
     .toolbar {
@@ -447,10 +469,20 @@
         <p>选择工具，按需安装到本地</p>
       </div>
       <div class="topbar-meta">
+        <button type="button" class="ghost check-btn mobile-docs" id="mobileDocsBtn">文档</button>
         <button type="button" class="ghost check-btn" id="themeToggleBtn" aria-label="切换亮色 / 暗色主题" title="切换主题">🌙</button>
         <button type="button" class="ghost check-btn" id="checkUpdateBtn">检查更新</button>
         <span id="toolTotal">0 TOOLS</span>
       </div>
+    </header>
+
+    <header class="topbar" id="docsHeader">
+      <button type="button" class="ghost check-btn docs-back" id="docsBackBtn">← 首页</button>
+      <div class="title-wrap">
+        <h1>文档中心</h1>
+        <p>按所属工具分组，点击阅读打开只读预览</p>
+      </div>
+      <div class="topbar-meta"><span id="docsTotal">0 DOCS</span></div>
     </header>
 
     <main id="homeView">
@@ -470,12 +502,16 @@
         <div class="grid" id="recommendGrid"></div>
         <p class="empty" id="loadError" hidden></p>
       </section>
-      <section class="block" id="docs" hidden>
+    </main>
+
+    <main id="docsMain">
+      <section class="block">
         <div class="block-head">
-          <h2 class="block-title">文档</h2>
+          <h2 class="block-title">全部文档</h2>
           <span class="block-rule"></span><span class="block-count" id="docsMeta">0</span>
         </div>
         <div class="doc-groups" id="docsGrid"></div>
+        <p class="empty" id="docsEmpty" hidden>还没有登记文档。</p>
       </section>
     </main>
 
@@ -522,11 +558,15 @@
   var navDocsCount = document.getElementById('navDocsCount');
   var docsGrid = document.getElementById('docsGrid');
   var docsMeta = document.getElementById('docsMeta');
-  var docsSection = document.getElementById('docs');
+  var docsEmpty = document.getElementById('docsEmpty');
+  var docsTotal = document.getElementById('docsTotal');
+  var docsBackBtn = document.getElementById('docsBackBtn');
+  var mobileDocsBtn = document.getElementById('mobileDocsBtn');
   var toolTotal = document.getElementById('toolTotal');
   var loadError = document.getElementById('loadError');
   var toolView = document.getElementById('toolView');
   var frame = null;
+  var docOriginView = 'home';
   var toastEl = document.getElementById('toast');
   var toastTimer = null;
 
@@ -756,16 +796,27 @@
       var section = document.createElement('div');
       section.className = 'doc-group';
 
-      var head = document.createElement('div');
+      var head = document.createElement('button');
+      head.type = 'button';
       head.className = 'doc-group-head';
-      var title = document.createElement('h3');
+      head.setAttribute('aria-expanded', 'true');
+      var caret = document.createElement('span');
+      caret.className = 'doc-group-caret';
+      caret.setAttribute('aria-hidden', 'true');
+      caret.textContent = '▾';
+      var title = document.createElement('span');
       title.className = 'doc-group-title';
       title.textContent = group.name;
       var count = document.createElement('span');
       count.className = 'doc-group-count';
       count.textContent = group.docs.length + ' 篇';
+      head.appendChild(caret);
       head.appendChild(title);
       head.appendChild(count);
+      head.addEventListener('click', function () {
+        var collapsed = section.classList.toggle('is-collapsed');
+        head.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      });
 
       var list = document.createElement('div');
       list.className = 'doc-list';
@@ -778,8 +829,9 @@
 
     docsGrid.replaceChildren(frag);
     docsMeta.textContent = documents.length;
+    docsTotal.textContent = documents.length + ' DOCS';
     navDocsCount.textContent = documents.length;
-    docsSection.hidden = documents.length === 0;
+    docsEmpty.hidden = documents.length > 0;
   }
 
   function render() {
@@ -847,7 +899,19 @@
     if (tool && tool.version) params.push('v=' + encodeURIComponent(tool.version));
     params.push('embed=1', 'view=preview', 'src=' + encodeURIComponent(src));
     var url = entry + (entry.indexOf('?') > -1 ? '&' : '?') + params.join('&');
+    docOriginView = document.body.dataset.view === 'docs' ? 'docs' : 'home';
     showToolFrame(docGroupName(doc) + ' · ' + doc.title, url, '文档 · 只读预览', 'ready');
+  }
+
+  // 文档中心：独立视图，侧栏保留，只切换主内容区。
+  function openDocs() {
+    if (frame) {
+      frame.remove();
+      frame = null;
+    }
+    document.body.dataset.view = 'docs';
+    setActiveNav('docs');
+    window.scrollTo(0, 0);
   }
 
   function closeTool() {
@@ -856,28 +920,56 @@
       frame.remove();
       frame = null;
     }
+    setActiveNav('installed');
+  }
+
+  function setActiveNav(target) {
+    Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function (item) {
+      item.classList.toggle('is-active', item.dataset.target === target);
+    });
   }
 
   function route() {
     var toolMatch = location.hash.match(/^#\/tool\/([\w-]+)$/);
     if (toolMatch) { openTool(toolMatch[1]); return; }
     var docMatch = location.hash.match(/^#\/doc\/([\w-]+)$/);
-    if (docMatch) openDoc(docMatch[1]);
-    else closeTool();
+    if (docMatch) { openDoc(docMatch[1]); return; }
+    if (location.hash === '#/docs') { openDocs(); return; }
+    closeTool();
   }
 
   document.getElementById('backBtn').addEventListener('click', function () {
+    if (docOriginView === 'docs') {
+      location.hash = '#/docs';
+      return;
+    }
     history.replaceState(null, '', location.pathname + location.search);
     closeTool();
   });
+  docsBackBtn.addEventListener('click', function () {
+    history.replaceState(null, '', location.pathname + location.search);
+    closeTool();
+    window.scrollTo(0, 0);
+  });
+  mobileDocsBtn.addEventListener('click', function () {
+    if (location.hash === '#/docs') openDocs();
+    else location.hash = '#/docs';
+  });
   Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function (item) {
     item.addEventListener('click', function () {
+      if (item.dataset.target === 'docs') {
+        if (location.hash === '#/docs') openDocs();
+        else location.hash = '#/docs';
+        return;
+      }
+      // 已安装 / 推荐：先回到首页，再滚到对应区块。
+      if (document.body.dataset.view === 'docs') {
+        history.replaceState(null, '', location.pathname + location.search);
+        closeTool();
+      }
+      setActiveNav(item.dataset.target);
       var target = document.getElementById(item.dataset.target);
-      if (!target) return;
-      Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function (other) {
-        other.classList.toggle('is-active', other === item);
-      });
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
   window.addEventListener('hashchange', route);
