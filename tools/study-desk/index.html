@@ -1004,22 +1004,52 @@ function viewReview() {
 }
 
 /* ========== 视图：设置 ========== */
+const QUOTA_BYTES = 5 * 1024 * 1024;
+function fmtBytes(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB'; }
 function dataSize() {
-  try { const n = new Blob([JSON.stringify(state)]).size; return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB'; }
+  try { return fmtBytes(new Blob([JSON.stringify(state)]).size); }
   catch (e) { return '未知'; }
+}
+function storageUsage() {
+  try {
+    let bytes = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      bytes += (k.length + (localStorage.getItem(k) || '').length) * 2;
+    }
+    return bytes;
+  } catch (e) { return 0; }
+}
+function daysSince(iso) {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000));
 }
 function viewSettings() {
   const p = state.profile;
+  const sinceExport = daysSince(p.lastExportAt);
+  const hasData = state.goals.length > 0 || state.tasks.length > 0 || state.checkins.length > 0;
+  const usage = storageUsage();
+  const usagePct = Math.min(100, Math.round(usage / QUOTA_BYTES * 100));
+  const lastExportText = p.lastExportAt
+    ? esc(stamp(p.lastExportAt)) + '（' + (sinceExport === 0 ? '今天' : sinceExport + ' 天前') + '）'
+    : esc(stamp(p.lastExportAt));
+  const warnings = [];
+  if (hasData && sinceExport === null) warnings.push('还没有导出过备份，建议导出一份。');
+  else if (sinceExport !== null && sinceExport > 14) warnings.push('距离上次备份已超过 ' + sinceExport + ' 天，建议导出一份。');
+  if (usagePct >= 70) warnings.push('本地存储已用 ' + usagePct + '%，建议导出备份后清理旧数据。');
   return '<section class="stack">' +
     '<article class="card"><div class="card-head"><div><div class="card-title">数据</div><div class="card-sub">所有数据只在这台设备上，导出一份才算备份</div></div></div>' +
-      '<div class="data-row"><span>上次导出</span><span>' + esc(stamp(p.lastExportAt)) + '</span></div>' +
-      '<div class="data-row"><span>数据体积</span><span>' + dataSize() + '</span></div>' +
+      '<div class="data-row"><span>上次导出</span><span>' + lastExportText + '</span></div>' +
+      '<div class="data-row"><span>本工具数据</span><span>' + dataSize() + '</span></div>' +
+      '<div class="data-row"><span>本地存储占用</span><span>' + fmtBytes(usage) + ' / 约 5 MB · ' + usagePct + '%</span></div>' +
       '<div class="data-row"><span>数据版本</span><span>schema v' + state.schemaVersion + '</span></div>' +
       '<div class="data-row"><span>当前内容</span><span>' + state.goals.length + ' 目标（' + liveGoals().length + ' 进行中）· ' + state.tasks.length + ' 任务 · ' + state.checkins.length + ' 天打卡 · ' + state.skills.length + ' 维度 · ' + state.reviews.length + ' 篇复盘</span></div>' +
       '<div class="data-actions"><button type="button" class="btn btn-primary" data-action="export-json">导出 JSON</button>' +
       '<button type="button" class="btn" data-action="import-json">导入 JSON</button>' +
       '<button type="button" class="btn btn-danger" data-action="clear-data">清空数据</button></div>' +
-      (p.lastExportAt && Date.now() - new Date(p.lastExportAt).getTime() > 7 * 86400000 ? '<p class="warn-inline">距离上次备份已超过 7 天，建议导出一份。</p>' : '') +
+      warnings.map(w => '<p class="warn-inline">' + w + '</p>').join('') +
       '</article>' +
     '<div class="grid-2">' +
       '<article class="card"><div class="card-head"><div><div class="card-title">外观</div><div class="card-sub">默认跟随工具集主题</div></div></div>' +
