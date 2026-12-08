@@ -8,11 +8,9 @@
  *   - 缓存结构变更 / 不兼容升级  → v2.0.0（major +1）
  * 每次发布必须 bump VERSION，否则用户端不会提示更新。
  */
-const VERSION = 'v1.7.0';
+const VERSION = 'v2.0.0';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
-const FACE_NOTE_ID = 'face-note';
-const FACE_NOTE_CACHE = TOOL_PREFIX + FACE_NOTE_ID + '-v14';
 
 const PRECACHE = [
   './',
@@ -23,8 +21,11 @@ const PRECACHE = [
   './icons/icon-512.png'
 ];
 
+/* 工具缓存名不带 VERSION：壳升级不会让已安装工具的缓存变成孤儿。
+ * 工具内容更新由 registry.json 的 version 驱动，安装时先清空该桶再写入。
+ */
 function toolCacheName(id) {
-  return id === FACE_NOTE_ID ? FACE_NOTE_CACHE : TOOL_PREFIX + id + '-' + VERSION;
+  return TOOL_PREFIX + id;
 }
 
 /* 从请求路径中解析工具 id：/tools/<id>/... */
@@ -46,8 +47,10 @@ self.addEventListener('activate', (event) => {
       .then((keys) => Promise.all(
         keys
           .filter((key) => (
+            // 旧壳缓存
             (key.startsWith('toolbox-shell-') && key !== SHELL_CACHE) ||
-            (/^toolbox-tool-face-note-v[\d.]+$/.test(key) && key !== FACE_NOTE_CACHE)
+            // 旧版「工具名-版本号」缓存桶，一次性回收
+            /^toolbox-tool-.+-v[\d.]+$/.test(key)
           ))
           .map((key) => caches.delete(key))
       ))
@@ -74,14 +77,16 @@ self.addEventListener('message', (event) => {
 
   if (data.type === 'CACHE_TOOL' && data.id) {
     event.waitUntil(
-      caches.open(toolCacheName(data.id)).then((cache) => {
-        const assets = data.assets || [];
-        const options = data.id === FACE_NOTE_ID ? { cache: 'reload' } : undefined;
-        return Promise.all(assets.map((url) => fetch(url, options).then((response) => {
-          if (response.ok) return cache.put(url, response);
-          return null;
-        })));
-      }).then(() => reply({ ok: true })).catch((error) => reply({ ok: false, error: String(error) }))
+      // 先清空该工具旧缓存：同名入口能拿到新内容，旧 hash 文件也不会残留。
+      caches.delete(toolCacheName(data.id))
+        .then(() => caches.open(toolCacheName(data.id)))
+        .then((cache) => {
+          const assets = data.assets || [];
+          return Promise.all(assets.map((url) => fetch(url, { cache: 'reload' }).then((response) => {
+            if (response.ok) return cache.put(url, response);
+            return null;
+          })));
+        }).then(() => reply({ ok: true })).catch((error) => reply({ ok: false, error: String(error) }))
     );
     return;
   }
@@ -91,9 +96,9 @@ self.addEventListener('message', (event) => {
       caches.keys()
         .then((keys) => Promise.all(
           keys
-            .filter((key) => data.id === FACE_NOTE_ID
-              ? /^toolbox-tool-face-note-v\d+$/.test(key)
-              : key.startsWith(TOOL_PREFIX + data.id + '-'))
+            .filter((key) => (
+              key === toolCacheName(data.id) || key.startsWith(TOOL_PREFIX + data.id + '-')
+            ))
             .map((key) => caches.delete(key))
         ))
         .then(() => reply({ ok: true }))
@@ -110,19 +115,19 @@ self.addEventListener('fetch', (event) => {
 
   const toolId = toolIdFromUrl(request.url);
   const cacheName = toolId ? toolCacheName(toolId) : SHELL_CACHE;
-  const isFaceNote = toolId === FACE_NOTE_ID;
-  // face-note 的同名入口已更新，不从旧 Cache Storage 或 HTTP 缓存读取。
+  // 工具缓存一工具一桶且不带版本号，壳升级不会产生孤儿缓存。
+  // 工具入口同名（index.html），导航绕过 HTTP 缓存，保证「更新」立即生效。
   // 工具入口带版本 query 时，离线回退仍允许命中无 query 的已缓存入口。
   // registry.json 网络优先（在线时始终拿最新清单），失败或离线回退缓存。
   const isRegistry = url.pathname.endsWith('/registry.json');
   const matchRequest = () => {
-    const options = (isFaceNote || isRegistry) ? { cacheName } : undefined;
+    const options = isRegistry ? { cacheName } : undefined;
     return caches.match(request, options).then((hit) => {
       if (hit || !toolId || !url.search) return hit;
       return caches.match(url.origin + url.pathname, options);
     });
   };
-  const fetchRequest = () => fetch(request, (isFaceNote || isRegistry) ? { cache: 'reload' } : undefined);
+  const fetchRequest = () => fetch(request, (toolId || isRegistry) ? { cache: 'reload' } : undefined);
 
   if (request.mode === 'navigate') {
     event.respondWith(

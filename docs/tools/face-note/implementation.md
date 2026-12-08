@@ -14,7 +14,7 @@
 - 可以离线使用（PWA）
 - 作为工具箱的一个工具，被壳以 iframe 方式嵌入
 
-结论：**内容即代码**——所有文档在构建期打进产物，运行时只剩「解析 + 检索 + 渲染」，没有任何网络请求。
+结论：**内容仍是代码，但按需加载**——所有文档在构建期打进产物并拆成独立 chunk，首屏只加载书架索引与摘要索引，点开某篇才拉取对应正文；运行时没有任何后端请求。
 
 ## 2. 技术栈与工程结构
 
@@ -26,22 +26,24 @@
 - `lucide-vue-next`：图标
 - 构建产物直接放在 `tools/face-note/` 下，`registry.json` 里逐个登记 `assets`，安装后可离线
 
-分包结构（构建产物）：
+分包结构（构建产物，固定文件名）：
 
 ```
 assets/
-├── index-*.js          # 入口 + 公共运行时
-├── Home-*.js           # 首页：分类、难度筛选、列表
-├── Document-*.js       # 文档阅读页：TOC、正文
-├── Favorites-*.js      # 收藏页
-├── Search-*.js         # 搜索页
-├── knowledge-*.js      # 全部知识文档（约 1.1 MB）
-└── highlight-*.js      # 代码高亮
+├── index.js            # 入口 + 公共运行时
+├── knowledge.js        # 目录 index.md + 搜索摘要索引（约 112 KB）
+├── Home.js             # 首页：分类、难度筛选、列表
+├── Document.js         # 文档阅读页：TOC、正文
+├── Favorites.js        # 收藏页
+├── Search.js           # 搜索页
+├── highlight.js        # 代码高亮（按需注册 9 种语言）
+├── icon-*.js           # lucide 图标
+└── <slug>-<hash>.js    # 每篇正文一个 chunk，45 个，点开才加载
 ```
 
-知识数据单独成 chunk，意味着首屏（首页）不会阻塞在 1.1 MB 的文本上，路由切换时再按需加载。
+只有 45 个正文 chunk 带 hash；入口、路由页、公共库、图标统一固定文件名，因此 `registry.json` 的 `assets` 列表长期有效，不用每次构建都改。
 
-## 3. 内容即代码：Markdown 知识库的数据管线
+## 3. 内容按需加载：Markdown 知识库的数据管线
 
 每篇知识文档是一段带 front-matter 的 Markdown：
 
@@ -72,7 +74,42 @@ difficulty: "中等"
 
 这样做的收益：**新增一篇知识文档 = 加一个 md 文件 + 在 index.md 加一行表格**，不需要改任何组件代码；而清单和正文都是纯文本，diff 友好、可审查。
 
-代价：全部文本打进 bundle（约 1.1 MB），换来的是零请求、可离线、搜索无延迟。对个人知识库这个量级，是划算的取舍。
+### 正文懒加载
+
+首屏只需要目录，正文没必要一起下载。用 `import.meta.glob` 的非 eager 模式，让每篇 md 在构建时拆成独立 chunk：
+
+```ts
+// 目录同步导入（约 8 KB）
+import indexRaw from '@/knowledgeBase/index.md?raw'
+
+// 正文：只生成 loader，不加载内容
+const docLoaders = import.meta.glob(
+  ['../knowledgeBase/**/*.md', '!../knowledgeBase/index.md'],
+  { query: '?raw', import: 'default' }
+) as Record<string, () => Promise<string>>
+```
+
+`getDocumentContent` 改成异步，按需 `await loader()` 并把结果写进 `contentMap`，二次打开直接命中缓存：
+
+```ts
+async function getDocumentContent(filePath: string): Promise<DocumentContent | null> {
+  let content = contentMap.value.get(filePath)
+  if (content === undefined) {
+    const loader = docLoaders[`../knowledgeBase/${filePath}`]
+    content = loader ? await loader() : ''
+    contentMap.value.set(filePath, content)
+  }
+  return content ? parseDocument(content) : null
+}
+```
+
+代价是「点开才有内容」，所以离线能力要额外补一步：**用户打开过任意一篇文档后，3 秒后在 `requestIdleCallback` 里按顺序预取其余 chunk**。首屏不阻塞，但打开过一次后整个知识库仍可离线。
+
+### 搜索摘要索引
+
+正文不在内存后，搜索失去全文可扫。构建前用脚本生成一份轻量索引：每篇只保留「全部标题 + 正文前 300 字」，约 45 KB（gzip 约 18 KB），随 `knowledge.js` 一起进首屏。
+
+脚本 `scripts/build-search-index.mjs` 挂在 `predev` / `prebuild` 上，输出 `src/generated/search-index.ts`，内容随 md 自动更新。
 
 ## 4. 文档渲染
 
@@ -95,7 +132,7 @@ function slug(text) {
 
 中文标题保留汉字、去掉标点和空格，保证 `#锚点` 可直接跳转。
 
-## 5. 全文搜索：纯客户端打分
+## 5. 搜索：摘要索引 + 权重打分
 
 没有后端、没有索引库，直接对内存中的文档数组做一次线性扫描 + 权重打分：
 
@@ -103,9 +140,11 @@ function slug(text) {
 | --- | --- |
 | 标题 | +50 |
 | 标签 | +20 |
-| 正文 | +30 |
+| 摘要 | +30 |
 
-正文命中时截取命中词前后各 30 个字符作为上下文片段，用 `<mark>` 高亮，最后按总分降序返回。
+摘要来自构建期生成的索引（标题 + 正文前 300 字），命中时截取命中词前后各 30 个字符作为上下文片段，用 `<mark>` 高亮，最后按总分降序返回。
+
+取舍：搜索覆盖从「全文」降级为「标题 + 正文开头」，换来首屏少下载约 1 MB。实测搜「闭包」「词法作用域」「防抖」都能命中标题、标签和正文开头，日常查阅够用。
 
 ```js
 scores.sort((a, b) => b.score - a.score);
@@ -115,7 +154,7 @@ scores.sort((a, b) => b.score - a.score);
 
 - 文档量在百篇量级，O(n) 扫描在毫秒级完成
 - 索引本身也要构建、存储、随内容失效，收益不如复杂度
-- 真正的瓶颈是首次加载 1.1 MB 文本，而不是检索本身
+- 真正的瓶颈是加载正文，而不是检索本身
 
 这是一个典型的「先量级、后方案」判断：**先证明需要，再引入复杂度**。
 
@@ -180,18 +219,19 @@ await put({ filePath, totalReadCount: next, lastReadTimestamp: Date.now() });
 1. **更新失效**：workbox 的 `precacheAndRoute` 会优先返回构建时缓存的旧 `index.html`，壳的「更新」按钮写入了新资源也拿不到
 2. **主题失效**：旧入口被缓存后，壳切换亮色主题注入的 class 不生效
 
-难点：应用入口是压缩后的产物，无法修改其中的 SW 注册代码。最终方案——**保留同名 `sw.js`，把内容替换成「壳缓存代理」**：
+难点：应用入口是压缩后的产物，无法修改其中的 SW 注册代码。过渡方案是保留同名 `sw.js`，把内容替换成「壳缓存代理」：`activate` 删 `workbox-precache*` 旧缓存，导航 `cache: 'reload'` 网络优先，静态资源读壳写入的 `toolbox-tool-face-note`。
 
-1. `activate` 时删除所有 `workbox-precache` 开头的旧缓存
-2. 导航请求：`fetch(request, { cache: 'reload' })` 绕过 HTTP 缓存，网络优先，离线回退壳缓存
-3. 静态资源：缓存优先（读壳写入的 `toolbox-tool-face-note-v14`），未命中回网络并回填
-4. 该缓存名必须与壳 `sw.js` 里的 `FACE_NOTE_CACHE` 保持一致——壳负责写入，工具 SW 负责读取
+**最终解法（1.1.0 起）**：拿到源码后直接关掉 `vite-plugin-pwa`，从 `App.vue` 移除 `useRegisterSW` 和更新提示，删除代理 `sw.js`。工具目录不再带任何 SW，缓存完全交给壳：
+
+1. 入口、路由页、公共库、图标固定为 `assets/[name].js`（不带 hash），`registry.json` 的 `assets` 列表长期有效；只有正文 chunk 用 `assets/[name]-[hash].js`，避免不同目录的 `Search.md` / `search.md` 互相覆盖
+2. highlight.js 改为 `highlight.js/lib/core` + 按需注册 9 种语言，该 chunk 从 947 KB 降到 58 KB（gzip 302 → 19 KB）
+3. 静态资源由壳的 fetch 处理：缓存优先，未命中回网络并回填
 
 这个案例的通用经验：
 
 - **同一 scope 只能有一个生效的 SW**，PWA 插件产物和手写 SW 会互相覆盖
 - 排查「改了不生效」先看三层缓存：HTTP 缓存 → Cache Storage → SW 逻辑
-- 无法改产物时，可以用「同名替换」的方式接管，但要把缓存名等契约显式写在注释里
+- 产物不可改时，「同名替换」可以应急，但根因（构建期注册了 SW）应该回到源码里解决
 
 ## 10. 与壳的集成
 
@@ -204,14 +244,13 @@ await put({ filePath, totalReadCount: next, lastReadTimestamp: Date.now() });
 
 | 取舍 | 说明 |
 | --- | --- |
-| 全量文本进 bundle | 换来零请求与离线，代价是首次加载 1.1 MB；文档量再大时应改为按需加载或预构建索引 |
+| 正文按需加载 | 首屏从 1.06 MB 降到约 250 KB；代价是搜索只覆盖标题与正文开头，且「点开过 + 空闲预热」之后才能全量离线 |
 | 线性搜索 | 百篇量级足够；千篇以上再考虑倒排索引 |
 | 收藏只存本地 | 无账号体系，换设备不同步 |
-| SW 代理方案 | 治标方案，根因是构建产物注册了自己 scope 的 SW；彻底解法是构建时关闭 PWA 插件 |
 
 ## 12. 面试可讲点（速记）
 
-1. **内容即代码**：构建期把 Markdown 打包成数据模块，运行时只做解析和检索，天然离线
+1. **内容即代码 + 按需加载**：构建期把 Markdown 打包成独立 chunk，首屏只取书架与摘要索引，点开才加载正文；空闲时预取其余正文 chunk，兼顾首屏体积与离线可用
 2. **搜索设计**：字段加权（50/20/30）+ 上下文片段 + 高亮，先量级后方案
 3. **存储选型**：localStorage 适合小而同步的收藏；IndexedDB 适合会增长的异步统计
 4. **安全边界**：`marked` 输出必须过 `DOMPurify`，哪怕是自有内容

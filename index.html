@@ -540,6 +540,18 @@
   function saveInstalled() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(installed)); } catch (e) {}
   }
+  // 已安装状态以实际缓存为准：缓存被清理或浏览器回收后，不再谎报「离线可用」。
+  function reconcileInstalled() {
+    if (!window.caches) return Promise.resolve();
+    return Promise.all(installed.map(function (item) {
+      return caches.has('toolbox-tool-' + item.id).catch(function () { return true; });
+    })).then(function (flags) {
+      var next = installed.filter(function (item, index) { return flags[index]; });
+      if (next.length === installed.length) return;
+      installed = next;
+      saveInstalled();
+    });
+  }
   function findTool(id) {
     for (var i = 0; i < registry.length; i++) {
       if (registry[i].id === id) return registry[i];
@@ -911,8 +923,10 @@
     .then(function (data) {
       registry = data.tools || [];
       documents = data.documents || [];
-      render();
-      route();
+      return reconcileInstalled().then(function () {
+        render();
+        route();
+      });
     })
     .catch(function (error) {
       loadError.hidden = false;
