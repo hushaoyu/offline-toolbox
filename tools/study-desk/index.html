@@ -168,6 +168,7 @@
   .task-check svg { width: 13px; height: 13px; }
   .task.is-done .task-check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .task-body { flex: 1 1 auto; min-width: 0; }
+  .task-actions { display: flex; align-items: center; gap: 2px; flex: none; }
   .task-title { font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
   .task.is-done .task-title { color: var(--muted); text-decoration: line-through; }
   .task-meta { font-size: 11.5px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
@@ -244,10 +245,6 @@
   .focus-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   pre#md-preview { margin: 10px 0 0; padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 300px; overflow: auto; }
 
-  .onboard { max-width: 760px; margin: 24px auto; display: grid; gap: 12px; }
-  .onboard-hero { padding: 24px; text-align: center; }
-  .eyebrow { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
-  .onboard-hero h2 { font-size: 22px; margin: 8px 0 6px; }
   .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .tpl { text-align: left; padding: 16px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius); color: var(--text); }
   .tpl:hover { border-color: var(--accent-line); background: var(--accent-soft); }
@@ -276,24 +273,42 @@
     .tabs { display: none; }
     .brand h1 { font-size: 16px; }
     .grid-2 { grid-template-columns: 1fr; }
+    .stack, .stats, .grid-2 { gap: 10px; }
+    .stats { margin-bottom: 10px; }
+    .card { padding: 12px; }
+    .card-head { gap: 8px; margin-bottom: 10px; }
+    .stat { padding: 11px 12px; }
+    .stat-value { font-size: 22px; }
     .bottom-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface); border-top: 1px solid var(--border); padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); }
     .bottom-nav a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; font-size: 10px; color: var(--muted); text-decoration: none; }
     .bottom-nav a.is-active { color: var(--accent); font-weight: 600; }
     .bottom-nav svg { width: 18px; height: 18px; }
+    .task { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; row-gap: 3px; align-items: start; padding: 10px 0; }
+    .task-check { grid-column: 1; grid-row: 1 / span 2; margin-top: 2px; }
+    .task-body { grid-column: 2; grid-row: 1; }
+    .task-actions { grid-column: 2; grid-row: 2; justify-self: end; }
+    .phase { padding: 10px 11px; }
+    .phase-head { align-items: flex-start; }
+    .phase-tasks { padding-left: 9px; }
+    .phase-tasks .task { padding: 8px 0; }
+    .quick-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: stretch; }
+    .quick-add input[type="text"] { grid-column: 1 / -1; }
+    .quick-add input[type="date"], .quick-add select { width: 100%; }
+    .quick-add .num-field { width: 100%; }
+    .quick-add .num-field input { flex: 1 1 auto; width: 100%; }
+    .quick-add .btn { grid-column: 1 / -1; padding: 9px 12px; }
     .template-grid { grid-template-columns: 1fr; }
     .focus-grid { grid-template-columns: 1fr; }
     .toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
   }
   @media (max-width: 480px) {
     .stats-3 { gap: 8px; }
-    .stat { padding: 11px 10px; }
+    .stat { padding: 10px; }
     .stat-value { font-size: 20px; }
     .stat-value .unit { font-size: 10.5px; }
     .stat-label, .stat-foot { font-size: 10.5px; }
     .stats-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .quick-add input[type="date"] { width: 100%; }
-    .card { padding: 13px; }
-    .onboard { margin-top: 8px; }
   }
 </style>
 </head>
@@ -545,11 +560,19 @@ function buildTemplate(id) {
 }
 
 function applyTemplate(id) {
-  state = buildTemplate(id);
-  saveNow();
-  reviewWeekStart = null;
-  if (location.hash === '#/today') render(); else location.hash = '#/today';
-  toast(id === 'blank' ? '已创建空白工作台' : '模板已应用，可在「计划」里调整');
+  const tpl = TEMPLATES.find(t => t.id === id);
+  const run = () => {
+    state = buildTemplate(id);
+    saveNow();
+    reviewWeekStart = null;
+    reviewDraft = null;
+    if (location.hash === '#/today') render(); else location.hash = '#/today';
+    toast(id === 'blank' ? '已重置为空白工作台' : '「' + (tpl ? tpl.name : '') + '」模板已套用，可在「计划」里调整');
+  };
+  const hasData = state.goals.length || state.phases.length || state.tasks.length ||
+    state.checkins.length || state.skills.length || state.reviews.length;
+  if (!hasData) { run(); return; }
+  openDialog('套用模板', '<p>套用「' + esc(tpl ? tpl.name : '') + '」会<strong>覆盖</strong>当前全部数据，无法恢复。建议先导出 JSON 备份。</p>', '覆盖并套用', run);
 }
 
 /* ========== 选择器与派生数据 ========== */
@@ -707,6 +730,11 @@ const TEMPLATES = [
   { id: 'english', name: '英语听说与阅读', desc: '从输入积累到英文分享，每天 30–60 分钟', meta: '3 阶段 · 10 任务 · 6 维度' },
   { id: 'blank', name: '空白开始', desc: '只创建工作台，目标和阶段自己填', meta: '从零开始' }
 ];
+function templateCards() {
+  return TEMPLATES.map(t =>
+    '<button type="button" class="tpl" data-action="use-template" data-id="' + t.id + '">' +
+    '<strong>' + esc(t.name) + '</strong><small>' + esc(t.desc) + '</small><span class="meta">' + esc(t.meta) + '</span></button>').join('');
+}
 
 function statCard(label, value, unit, foot) {
   return '<article class="card stat"><div class="stat-label">' + esc(label) + '</div>' +
@@ -742,7 +770,8 @@ function renderTask(task, opts) {
   return '<div class="task ' + (done ? 'is-done ' : '') + (overdue ? 'is-overdue' : '') + '">' +
     '<button type="button" class="task-check" data-action="toggle-task" data-id="' + esc(task.id) + '" aria-pressed="' + done + '" aria-label="' + (done ? '取消完成：' : '标记完成：') + esc(task.title) + '">' + CHECK + '</button>' +
     '<div class="task-body"><div class="task-title">' + esc(task.title) + '<span class="tag tag-' + task.type + '">' + TYPES[task.type] + '</span>' +
-    (skipped ? '<span class="tag tag-reading">已跳过</span>' : '') + '</div><div class="task-meta">' + esc(meta) + '</div></div>' + actions + '</div>';
+    (skipped ? '<span class="tag tag-reading">已跳过</span>' : '') + '</div><div class="task-meta">' + esc(meta) + '</div></div>' +
+    (actions ? '<div class="task-actions">' + actions + '</div>' : '') + '</div>';
 }
 function quickAddForm(kind) {
   const goal = activeGoal();
@@ -756,19 +785,6 @@ function quickAddForm(kind) {
     (isPlan ? '<input type="date" name="dueDate" value="' + today() + '" aria-label="截止日期">' : '<input type="hidden" name="dueDate" value="' + today() + '">') +
     '<select name="phaseId" required aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', false, goal.id) + '</select>' +
     '<button type="submit" class="btn btn-primary">添加</button></form>';
-}
-
-/* ========== 视图：首次使用 ========== */
-function viewOnboarding() {
-  const cards = TEMPLATES.map(t =>
-    '<button type="button" class="tpl" data-action="use-template" data-id="' + t.id + '">' +
-    '<strong>' + esc(t.name) + '</strong><small>' + esc(t.desc) + '</small><span class="meta">' + esc(t.meta) + '</span></button>').join('');
-  return '<section class="onboard"><div class="card onboard-hero"><span class="eyebrow">首次使用</span>' +
-    '<h2>先选一套学习模板</h2><p class="muted">模板会生成目标、阶段、任务和掌握度维度，之后都能改。所有数据只保存在这台设备的浏览器里。</p>' +
-    (loadWarning ? '<div class="warn-box" style="margin-top:12px">' + esc(loadWarning) +
-      (rawBackup ? ' <button type="button" class="link-btn" data-action="export-raw">导出原始数据</button>' : '') + '</div>' : '') +
-    '</div><div class="template-grid">' + cards + '</div>' +
-    '<p class="hint" style="text-align:center;margin-top:16px">已有 JSON 备份？<button type="button" class="link-btn" data-action="import-json">导入恢复</button></p></section>';
 }
 
 /* ========== 视图：今日 ========== */
@@ -1053,6 +1069,8 @@ function viewSettings() {
       '<button type="button" class="btn btn-danger" data-action="clear-data">清空数据</button></div>' +
       warnings.map(w => '<p class="warn-inline">' + w + '</p>').join('') +
       '</article>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">学习模板</div><div class="card-sub">一键生成目标、阶段与任务，会覆盖当前数据</div></div></div>' +
+      '<div class="template-grid">' + templateCards() + '</div></article>' +
     '<div class="grid-2">' +
       '<article class="card"><div class="card-head"><div><div class="card-title">外观</div><div class="card-sub">默认跟随工具集主题</div></div></div>' +
         '<div class="seg" style="width:100%">' +
@@ -1198,18 +1216,21 @@ function currentView() {
 }
 function render(opts) {
   opts = opts || {};
-  const viewName = state ? currentView() : 'onboarding';
+  const viewName = currentView();
   const changed = lastView !== viewName;
   lastView = viewName;
   const scroll = window.scrollY;
   document.querySelectorAll('[data-tab]').forEach(el => el.classList.toggle('is-active', el.dataset.tab === viewName));
   const root = document.getElementById('view');
-  root.innerHTML = !state ? viewOnboarding()
-    : viewName === 'plan' ? viewPlan()
+  const banner = loadWarning
+    ? '<div class="warn-box" style="margin-bottom:12px">' + esc(loadWarning) +
+      (rawBackup ? ' <button type="button" class="link-btn" data-action="export-raw">导出原始数据</button>' : '') + '</div>'
+    : '';
+  root.innerHTML = banner + (viewName === 'plan' ? viewPlan()
     : viewName === 'mastery' ? viewMastery()
     : viewName === 'review' ? viewReview()
     : viewName === 'settings' ? viewSettings()
-    : viewToday();
+    : viewToday());
   window.scrollTo(0, (opts.scrollTop || changed) ? 0 : scroll);
 }
 
@@ -1378,10 +1399,11 @@ document.addEventListener('click', e => {
   if (action === 'clear-data') {
     openDialog('清空全部数据', '<p>任务、打卡、掌握度和复盘都会被删除，无法恢复。建议先导出 JSON 备份。</p>', '确认清空', () => {
       try { localStorage.removeItem(KEY); } catch (err) {}
-      state = null; rawBackup = null; loadWarning = '';
+      state = emptyState(); rawBackup = null; loadWarning = '';
       planFilter = 'week'; reviewWeekStart = null; reviewDraft = null;
+      saveNow();
       if (location.hash === '#/today') render({ scrollTop: true }); else location.hash = '#/today';
-      toast('已清空，请重新选择模板');
+      toast('已清空，工作台恢复为空白');
     });
   }
 });
@@ -1481,6 +1503,10 @@ document.addEventListener('submit', e => {
 
 /* ========== 启动 ========== */
 state = loadState();
+if (!state) {
+  state = emptyState();
+  if (!loadWarning) saveNow();
+}
 reviewWeekStart = mondayOf(today());
 applyTheme();
 if (!VIEWS.includes(location.hash.replace(/^#\/?/, ''))) history.replaceState(null, '', '#/today');

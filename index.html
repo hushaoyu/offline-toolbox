@@ -171,7 +171,7 @@
     font: 10px var(--mono); letter-spacing: .1em; color: var(--faint);
   }
   .topbar-meta::before { content: ""; width: 34px; height: 1px; background: var(--border-strong); }
-  .check-btn { min-height: 30px; padding: 5px 12px; border-radius: 6px; font-size: 11px; cursor: pointer; font-family: var(--mono); letter-spacing: .1em; }
+  .check-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 5px 12px; border-radius: 6px; font-size: 11px; cursor: pointer; font-family: var(--mono); letter-spacing: .1em; white-space: nowrap; }
   .check-btn:disabled { opacity: .55; cursor: default; }
 
   main {
@@ -328,6 +328,23 @@
   }
   .status-pill[data-state="ready"]::before { background: var(--accent); }
   #toolFrame { flex: 1 1 auto; width: 100%; border: 0; background: var(--bg); }
+  .tool-stage { position: relative; flex: 1 1 auto; display: flex; min-height: 0; }
+  .tool-loading {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: var(--bg); opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .tool-loading.show { opacity: 1; pointer-events: auto; }
+  .tool-loading p { margin: 0; max-width: 260px; text-align: center; font-size: 12.5px; line-height: 1.7; color: var(--muted); }
+  .tool-loading .retry { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 7px 16px; border-radius: 7px; font-size: 12px; cursor: pointer; }
+  .tool-loading-actions { display: flex; gap: 8px; }
+  .tool-loading .spinner {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid var(--border-strong); border-top-color: var(--accent);
+    animation: tool-spin .8s linear infinite;
+  }
+  @keyframes tool-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .tool-loading .spinner { animation-duration: 2.4s; } }
 
   .toast {
     position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 12px);
@@ -354,6 +371,7 @@
   .modal p strong { color: var(--accent); font-family: var(--mono); font-weight: 600; }
   .modal .modal-actions { display: flex; gap: 9px; justify-content: flex-end; }
   .modal .modal-actions button {
+    display: inline-flex; align-items: center; justify-content: center;
     min-height: 36px; padding: 7px 15px; border-radius: 7px;
     font-size: 12px; cursor: pointer; touch-action: manipulation;
   }
@@ -375,15 +393,24 @@
 
   @media (max-width: 640px) {
     .topbar {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      column-gap: 10px; row-gap: 7px;
       padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top));
       padding-left: max(16px, env(safe-area-inset-left));
       padding-right: max(16px, env(safe-area-inset-right));
-      gap: 11px;
     }
-    .title-wrap h1 { font-size: 18px; }
-    .title-wrap p { font-size: 11px; }
+    .title-wrap { display: contents; }
+    .title-wrap h1 { grid-column: 2; grid-row: 1; font-size: 18px; }
+    .title-wrap p {
+      grid-column: 1 / -1; grid-row: 2; margin: 0;
+      font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .topbar-meta { grid-column: 3; grid-row: 1; margin-left: 0; gap: 7px; }
     .topbar-meta::before, #toolTotal { display: none; }
-    .check-btn { min-height: 32px; }
+    body[data-view="docs"] #docsHeader { display: grid; }
+    .check-btn { min-height: 30px; padding: 4px 9px; }
     main {
       padding: 22px 14px 36px;
       padding-left: max(14px, env(safe-area-inset-left));
@@ -526,6 +553,16 @@
     <span class="spacer"></span>
     <span class="status-pill" id="toolHint"></span>
   </div>
+  <div class="tool-stage" id="toolStage">
+    <div class="tool-loading" id="toolLoading" role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <p id="toolLoadingText">正在加载工具 …</p>
+      <div class="tool-loading-actions">
+        <button type="button" class="ghost retry" id="toolRetryBtn" hidden>重新加载</button>
+        <button type="button" class="ghost retry" id="toolOpenBtn" hidden>新窗口打开</button>
+      </div>
+    </div>
+  </div>
 </section>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -564,7 +601,15 @@
   var mobileDocsBtn = document.getElementById('mobileDocsBtn');
   var toolTotal = document.getElementById('toolTotal');
   var loadError = document.getElementById('loadError');
-  var toolView = document.getElementById('toolView');
+  var toolStage = document.getElementById('toolStage');
+  var toolLoading = document.getElementById('toolLoading');
+  var toolLoadingText = document.getElementById('toolLoadingText');
+  var toolRetryBtn = document.getElementById('toolRetryBtn');
+  var toolOpenBtn = document.getElementById('toolOpenBtn');
+  var loadingTimer = null;
+  var pollTimer = null;
+  var autoRetried = false;
+  var currentToolUrl = '';
   var frame = null;
   var docOriginView = 'home';
   var toastEl = document.getElementById('toast');
@@ -855,7 +900,110 @@
     renderDocs();
   }
 
+  // iframe 是否已完成导航：不依赖 load 事件（SW 切换、容器隐藏等场景下 load 可能丢失）。
+  function frameReady() {
+    if (!frame) return false;
+    try {
+      var doc = frame.contentDocument;
+      if (!doc || doc.readyState !== 'complete') return false;
+      if (!doc.location || doc.location.href === 'about:blank') return false;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isFrameBlank() {
+    try {
+      return !frame || !frame.contentWindow || frame.contentWindow.location.href === 'about:blank';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function showSlowHint() {
+    toolLoadingText.textContent = '加载时间有点长，请检查网络；也可以点「新窗口打开」排查。';
+    toolRetryBtn.hidden = false;
+    toolOpenBtn.hidden = false;
+    toolLoading.classList.add('show');
+  }
+
+  function showToolLoading() {
+    clearTimeout(loadingTimer);
+    clearInterval(pollTimer);
+    toolLoadingText.textContent = '正在加载工具 …';
+    toolRetryBtn.hidden = true;
+    toolOpenBtn.hidden = true;
+    toolLoading.classList.add('show');
+    var target = currentToolUrl;
+    pollTimer = setInterval(function () {
+      if (currentToolUrl !== target || !toolLoading.classList.contains('show')) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        return;
+      }
+      if (!frameReady()) return;
+      hideToolLoading();
+      checkFrameContent();
+    }, 400);
+    // 超时未就绪：先自动重试一次，仍不行再给出可操作提示。
+    loadingTimer = setTimeout(function () {
+      if (currentToolUrl !== target) return;
+      if (autoRetried) { showSlowHint(); return; }
+      autoRetried = true;
+      reloadFrame();
+    }, 8000);
+  }
+
+  function hideToolLoading() {
+    clearTimeout(loadingTimer);
+    clearInterval(pollTimer);
+    loadingTimer = null;
+    pollTimer = null;
+    toolLoading.classList.remove('show');
+  }
+
+  // 重新导航 iframe：先清成 about:blank，避免上一次被挂起的导航继续占用。
+  function reloadFrame() {
+    if (!frame || !currentToolUrl) return;
+    showToolLoading();
+    frame.src = 'about:blank';
+    setTimeout(function () {
+      if (!frame || !currentToolUrl) return;
+      frame.src = currentToolUrl + (currentToolUrl.indexOf('?') > -1 ? '&' : '?') + 'retry=' + Date.now();
+    }, 50);
+  }
+
+  // iframe 同源：加载完成却没有任何内容时，多半是脚本报错或资源缺失，给出可操作提示。
+  function checkFrameContent() {
+    var expected = currentToolUrl;
+    setTimeout(function () {
+      if (currentToolUrl !== expected || !frame) return;
+      try {
+        if (!frame.contentWindow || frame.contentWindow.location.href === 'about:blank') return;
+        if (toolLoading.classList.contains('show')) return;
+        var doc = frame.contentDocument;
+        if (!doc || !doc.body || doc.body.innerText.trim().length >= 2) return;
+      } catch (e) { return; }
+      toolLoadingText.textContent = '工具页面没有内容，可能加载出错。请重新加载，或在新窗口打开排查。';
+      toolRetryBtn.hidden = false;
+      toolOpenBtn.hidden = false;
+      toolLoading.classList.add('show');
+    }, 2000);
+  }
+
+  toolRetryBtn.addEventListener('click', function () {
+    autoRetried = false;
+    reloadFrame();
+  });
+
+  toolOpenBtn.addEventListener('click', function () {
+    if (currentToolUrl) window.open(currentToolUrl, '_blank', 'noopener');
+  });
+
   function showToolFrame(title, url, hintText, hintState) {
+    // 先切到工具视图：iframe 在 display:none 的容器里导航可能不触发 load。
+    document.body.dataset.view = 'tool';
     document.getElementById('toolTitle').textContent = title;
     var hint = document.getElementById('toolHint');
     hint.textContent = hintText;
@@ -865,12 +1013,22 @@
       frame.id = 'toolFrame';
       frame.title = title;
       frame.src = url;
-      toolView.appendChild(frame);
+      frame.addEventListener('load', function () {
+        // about:blank 是重试前的清场导航，忽略。
+        if (isFrameBlank()) return;
+        hideToolLoading();
+        checkFrameContent();
+      });
+      toolStage.appendChild(frame);
     } else if (frame.getAttribute('src') !== url) {
       frame.title = title;
       frame.src = url;
     }
-    document.body.dataset.view = 'tool';
+    if (url !== currentToolUrl) {
+      currentToolUrl = url;
+      autoRetried = false;
+      showToolLoading();
+    }
   }
 
   function openTool(id) {
@@ -909,6 +1067,8 @@
       frame.remove();
       frame = null;
     }
+    currentToolUrl = '';
+    hideToolLoading();
     document.body.dataset.view = 'docs';
     setActiveNav('docs');
     window.scrollTo(0, 0);
@@ -920,6 +1080,8 @@
       frame.remove();
       frame = null;
     }
+    currentToolUrl = '';
+    hideToolLoading();
     setActiveNav('installed');
   }
 
@@ -1061,6 +1223,12 @@
   var checkUpdateBtn = document.getElementById('checkUpdateBtn');
   var swRegistration = null;
   var updateDismissed = false;
+  var pendingUpdateVersion = '';
+  var UPDATE_DISMISS_KEY = 'toolbox.update.dismissed';
+
+  function dismissedUpdateVersion() {
+    try { return sessionStorage.getItem(UPDATE_DISMISS_KEY) || ''; } catch (e) { return ''; }
+  }
 
   function swSend(worker, message) {
     return new Promise(function (resolve) {
@@ -1113,14 +1281,21 @@
   }
 
   function showUpdateModal() {
-    Promise.all([activeVersion(), waitingVersion()]).then(function (versions) {
+    return Promise.all([activeVersion(), waitingVersion()]).then(function (versions) {
       var current = versionLabel(versions[0]);
       var next = versionLabel(versions[1]);
+      // waiting 与当前版本相同（缓存残留）或用户已跳过该版本时不再弹窗，避免反复提示更新。
+      if (!next || next === current || next === dismissedUpdateVersion()) {
+        hideUpdateModal();
+        return false;
+      }
+      pendingUpdateVersion = next;
       var strong = updateModalText.querySelector('strong');
-      if (strong) strong.textContent = next || '新版本';
+      if (strong) strong.textContent = next;
       var hint = updateModalText.querySelector('span');
       if (hint) hint.textContent = current ? '当前版本 v' + current.replace(/^v/, '') + '。' : '';
       updateModal.classList.add('show');
+      return true;
     });
   }
 
@@ -1130,8 +1305,11 @@
 
   updateLaterBtn.addEventListener('click', function () {
     updateDismissed = true;
+    if (pendingUpdateVersion) {
+      try { sessionStorage.setItem(UPDATE_DISMISS_KEY, pendingUpdateVersion); } catch (e) {}
+    }
     hideUpdateModal();
-    toast('已跳过，下次启动时再提示');
+    toast('已跳过，重启应用后再提示');
   });
 
   updateNowBtn.addEventListener('click', function () {
@@ -1195,9 +1373,9 @@
       return new Promise(function (resolve) { setTimeout(resolve, 800); });
     }).then(function () {
       done();
-      if (!found && swRegistration.waiting && navigator.serviceWorker.controller) {
-        // 之前已发现过但被「稍后」跳过，直接重新弹窗。
-        showUpdateModal();
+      if (swRegistration.waiting && navigator.serviceWorker.controller) {
+        // waiting 已存在：版本不同才弹窗，相同则视为已是最新。
+        showUpdateModal().then(function (shown) { if (!shown) toast('已是最新版本'); });
       } else if (!found) {
         toast('已是最新版本');
       }
@@ -1208,6 +1386,10 @@
   }
 
   if ('serviceWorker' in navigator) {
+    // SW 换版接管时，正在进行的 iframe 导航可能被中断而一直挂起，重新导航一次。
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (document.body.dataset.view === 'tool' && currentToolUrl) reloadFrame();
+    });
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
         swRegistration = reg;

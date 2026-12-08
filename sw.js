@@ -8,7 +8,7 @@
  *   - 缓存结构变更 / 不兼容升级  → v2.0.0（major +1）
  * 每次发布必须 bump VERSION，否则用户端不会提示更新。
  */
-const VERSION = 'v2.1.1';
+const VERSION = 'v2.1.5';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
 
@@ -128,16 +128,29 @@ self.addEventListener('fetch', (event) => {
     });
   };
   const fetchRequest = () => fetch(request, (toolId || isRegistry) ? { cache: 'reload' } : undefined);
+  // 工具页离线/资源缺失时，不要回退成壳页面（会在 iframe 里套娃），给出明确提示。
+  const offlineToolResponse = () => new Response(
+    '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>工具加载失败</title>' +
+    '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;' +
+    'font-family:system-ui,-apple-system,"PingFang SC",sans-serif;background:#f3f5f8;color:#3a4350}' +
+    '@media (prefers-color-scheme:dark){body{background:#0f1115;color:#d6dae2}}' +
+    'p{margin:0 0 8px;font-size:15px}p+p{font-size:13px;opacity:.72;line-height:1.7}</style>' +
+    '<div style="text-align:center;padding:24px"><p>该工具资源加载失败</p>' +
+    '<p>可能尚未缓存或网络异常。请联网后回到首页安装 / 更新该工具，再重新打开。</p></div></html>',
+    { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
 
   if (request.mode === 'navigate') {
     event.respondWith(
       fetchRequest()
         .then((response) => {
+          if (toolId && !response.ok) return offlineToolResponse();
           const copy = response.clone();
           caches.open(cacheName).then((cache) => cache.put(request, copy));
           return response;
         })
-        .catch(() => matchRequest().then((hit) => hit || caches.match('./index.html')))
+        .catch(() => matchRequest().then((hit) => hit || (toolId ? offlineToolResponse() : caches.match('./index.html'))))
     );
     return;
   }
