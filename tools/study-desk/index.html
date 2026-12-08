@@ -100,6 +100,7 @@
 
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; min-width: 0; }
   .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .card-title { font-size: 14px; font-weight: 600; }
   .card-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
   .pill { font-size: 11px; color: var(--muted); padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; white-space: nowrap; }
@@ -180,6 +181,8 @@
   .quick-add input[type="number"] { width: 82px; }
   .quick-add input[type="date"] { width: 140px; }
   .quick-add select { width: auto; min-width: 90px; max-width: 160px; }
+  .num-field { display: inline-flex; align-items: center; gap: 5px; }
+  .num-field .unit { font-size: 11px; color: var(--muted); white-space: nowrap; }
 
   .goal-topic { font-size: 20px; font-weight: 650; margin-top: 2px; overflow-wrap: anywhere; }
   .goal-outcome { font-size: 13px; color: var(--muted); margin-top: 5px; overflow-wrap: anywhere; }
@@ -190,6 +193,11 @@
   .phase-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .phase-meta { font-size: 11px; color: var(--faint); margin-top: 3px; }
   .phase-outcome { font-size: 11.5px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+  .phase-tasks { margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--border); }
+  .phase-tasks .task { padding: 7px 0; }
+  .phase-tasks .task:first-child { border-top: 0; }
+  .orphan-list { border-top: 1px solid var(--border); margin-top: 4px; }
+  .orphan-list .task { padding: 8px 0; }
 
   .radar { width: 100%; max-width: 380px; height: auto; margin: 0 auto; overflow: visible; }
   .radar-ring, .radar-axis { fill: none; stroke: var(--border); stroke-width: 1; }
@@ -676,7 +684,7 @@ function renderTask(task, opts) {
   const overdue = !done && !skipped && task.dueDate && task.dueDate < t;
   const days = task.dueDate ? diffDays(t, task.dueDate) : null;
   const dueText = !task.dueDate ? '未设截止' : days < 0 ? '逾期 ' + (-days) + ' 天' : days === 0 ? '今天到期' : days + ' 天后';
-  const phase = opts.showPhase ? state.phases.find(p => p.id === task.phaseId) : null;
+  const phase = state.phases.find(p => p.id === task.phaseId);
   const meta = [dueText, task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : ''].filter(Boolean).join(' · ');
   let actions = '';
   if (skipped) actions += '<button type="button" class="mini-btn" data-action="restore-task" data-id="' + esc(task.id) + '">恢复</button>';
@@ -689,13 +697,14 @@ function renderTask(task, opts) {
     (skipped ? '<span class="tag tag-reading">已跳过</span>' : '') + '</div><div class="task-meta">' + esc(meta) + '</div></div>' + actions + '</div>';
 }
 function quickAddForm(kind) {
+  if (!state.phases.length) return '<div class="empty">任务必须归属阶段，请先<button type="button" class="link-btn" data-action="add-phase">新增阶段</button>。</div>';
   const ph = activePhase(), isPlan = kind === 'plan';
   return '<form class="quick-add" data-form="quick-task" data-kind="' + kind + '">' +
     '<input type="text" name="title" maxlength="80" placeholder="输入任务标题，如：整理 RAG 链路笔记" required aria-label="任务标题">' +
     '<select name="type" aria-label="任务类型">' + typeOptions('study') + '</select>' +
-    '<input type="number" name="estimate" min="0" max="600" step="10" value="30" aria-label="预计分钟">' +
+    '<span class="num-field"><input type="number" name="estimate" min="0" max="600" step="10" value="30" aria-label="预计分钟"><span class="unit">分钟</span></span>' +
     (isPlan ? '<input type="date" name="dueDate" value="' + today() + '" aria-label="截止日期">' : '<input type="hidden" name="dueDate" value="' + today() + '">') +
-    (isPlan ? '<select name="phaseId" aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', true) + '</select>' : '<input type="hidden" name="phaseId" value="' + esc(ph ? ph.id : '') + '">') +
+    '<select name="phaseId" required aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', false) + '</select>' +
     '<button type="submit" class="btn btn-primary">添加</button></form>';
 }
 
@@ -754,17 +763,20 @@ function viewToday() {
 }
 
 /* ========== 视图：计划 ========== */
-function phaseCard(p) {
-  const tasks = state.tasks.filter(t => t.phaseId === p.id);
+function phaseCard(p, tasks) {
   const done = tasks.filter(t => t.status === 'done').length;
   const hasOutput = tasks.some(t => t.type === 'output' && t.status !== 'skipped');
   const active = inRange(today(), p.startDate, p.endDate);
+  const taskList = tasks.length
+    ? '<div class="phase-tasks">' + tasks.map(t => renderTask(t, { showDelete: true })).join('') + '</div>'
+    : '<div class="phase-tasks"><div class="empty" style="padding:8px 0">还没有任务，在下方添加。</div></div>';
   return '<div class="phase ' + (active ? 'is-active' : '') + '">' +
     '<div class="phase-head"><div class="phase-title">' + esc(p.title) + (active ? '<span class="tag tag-active">进行中</span>' : '') + '</div>' +
     '<button type="button" class="mini-btn danger" data-action="delete-phase" data-id="' + esc(p.id) + '" aria-label="删除阶段：' + esc(p.title) + '">删除</button></div>' +
     '<div class="phase-meta">' + (p.startDate || '未设') + ' ~ ' + (p.endDate || '未设') + ' · 任务 ' + done + '/' + tasks.length + '</div>' +
     '<p class="phase-outcome">阶段产出：' + (esc(p.outcome) || '未填写') + '</p>' +
-    (hasOutput ? '' : '<p class="warn-inline">本阶段还没有「输出」类任务，建议加一个可交付物。</p>') + '</div>';
+    (hasOutput ? '' : '<p class="warn-inline">本阶段还没有「输出」类任务，建议加一个可交付物。</p>') +
+    taskList + '</div>';
 }
 function viewPlan() {
   const g = state.goal, ws = mondayOf(today()), we = addDays(ws, 6);
@@ -773,21 +785,26 @@ function viewPlan() {
       '<div class="goal-meta"><span>截止 ' + (g.deadline ? esc(g.deadline) + ' · 剩 ' + Math.max(0, diffDays(today(), g.deadline)) + ' 天' : '未设置') + '</span>' +
       (g.motivation ? '<span>动机：' + esc(g.motivation) + '</span>' : '') + '</div>'
     : '<div class="empty">还没有设置学习目标。<button type="button" class="link-btn" data-action="edit-goal">现在设置</button></div>';
-  const phaseHtml = state.phases.length ? state.phases.map(phaseCard).join('')
+  const visible = state.tasks.filter(t => planFilter === 'all' || inRange(t.dueDate, ws, we) || (t.dueDate && t.dueDate < ws && t.status === 'todo'))
+    .slice().sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+  const phaseIds = new Set(state.phases.map(p => p.id));
+  const orphans = visible.filter(t => !t.phaseId || !phaseIds.has(t.phaseId));
+  const phaseHtml = state.phases.length
+    ? state.phases.map(p => phaseCard(p, visible.filter(t => t.phaseId === p.id))).join('')
     : '<div class="empty">还没有阶段。一个阶段建议 2–4 周，并写清结束时的产出。</div>';
-  let tasks = state.tasks.filter(t => planFilter === 'all' || inRange(t.dueDate, ws, we) || (t.dueDate && t.dueDate < ws && t.status === 'todo'));
-  tasks = tasks.slice().sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
-  const taskHtml = tasks.length ? tasks.map(t => renderTask(t, { showPhase: true, showDelete: true })).join('')
-    : '<div class="empty">' + (planFilter === 'week' ? '本周还没有任务，用下面的快速添加安排 3–5 个吧。' : '还没有任务。') + '</div>';
+  const orphanHtml = orphans.length
+    ? '<article class="card orphan"><div class="card-head"><div><div class="card-title">未归属阶段的任务</div><div class="card-sub">旧数据遗留，可删除后重新归属到阶段</div></div>' +
+      '<span class="tag">' + orphans.length + ' 个</span></div><div class="orphan-list">' +
+      orphans.map(t => renderTask(t, { showDelete: true })).join('') + '</div></article>'
+    : '';
   return '<section class="stack">' +
     '<article class="card"><div class="card-head"><div><div class="card-title">学习目标</div><div class="card-sub">一个主题，一个可交付产出</div></div>' +
       '<button type="button" class="btn btn-ghost" data-action="edit-goal">' + (g.topic ? '编辑目标' : '设置目标') + '</button></div>' + goalHtml + '</article>' +
-    '<article class="card"><div class="card-head"><div><div class="card-title">阶段</div><div class="card-sub">每阶段 2–4 周，至少有一个输出任务</div></div>' +
-      '<button type="button" class="btn" data-action="add-phase">＋ 新增阶段</button></div>' + phaseHtml + '</article>' +
-    '<article class="card"><div class="card-head"><div><div class="card-title">任务</div><div class="card-sub">' + shortDate(ws) + ' ~ ' + shortDate(we) + ' · 共 ' + state.tasks.length + ' 个</div></div>' +
-      '<div class="seg"><button type="button" class="seg-btn ' + (planFilter === 'week' ? 'is-active' : '') + '" data-action="plan-filter" data-id="week">本周</button>' +
-      '<button type="button" class="seg-btn ' + (planFilter === 'all' ? 'is-active' : '') + '" data-action="plan-filter" data-id="all">全部</button></div></div>' +
-      taskHtml + quickAddForm('plan') + '</article>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">阶段 · 任务</div><div class="card-sub">任务归属阶段，按阶段展开 · ' + shortDate(ws) + ' ~ ' + shortDate(we) + '</div></div>' +
+      '<div class="head-actions"><div class="seg"><button type="button" class="seg-btn ' + (planFilter === 'week' ? 'is-active' : '') + '" data-action="plan-filter" data-id="week">本周</button>' +
+      '<button type="button" class="seg-btn ' + (planFilter === 'all' ? 'is-active' : '') + '" data-action="plan-filter" data-id="all">全部</button></div>' +
+      '<button type="button" class="btn" data-action="add-phase">＋ 新增阶段</button></div></div>' + phaseHtml + quickAddForm('plan') + '</article>' +
+    orphanHtml +
     '</section>';
 }
 
@@ -1206,9 +1223,11 @@ document.addEventListener('submit', e => {
     const title = str(fd.get('title'));
     if (!title) return;
     const type = TYPES[fd.get('type')] ? fd.get('type') : 'study';
+    const phaseId = str(fd.get('phaseId'));
+    if (!state.phases.some(p => p.id === phaseId)) return;
     const due = fd.get('dueDate');
     state.tasks.push({
-      id: uid(), phaseId: str(fd.get('phaseId')) || null, title, type,
+      id: uid(), phaseId, title, type,
       estimate: clamp(Math.round(num(fd.get('estimate'), 30)), 0, 600),
       dueDate: isDate(due) ? due : today(), status: 'todo', doneAt: null, note: ''
     });
