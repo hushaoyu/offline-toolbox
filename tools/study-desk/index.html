@@ -737,6 +737,7 @@ function renderTask(task, opts) {
   if (skipped) actions += '<button type="button" class="mini-btn" data-action="restore-task" data-id="' + esc(task.id) + '">恢复</button>';
   else if (opts.showSkip && !done) actions += '<button type="button" class="mini-btn" data-action="skip-task" data-id="' + esc(task.id) + '" aria-label="跳过：' + esc(task.title) + '">跳过</button>';
   if (overdue && opts.showPostpone) actions += '<button type="button" class="mini-btn" data-action="postpone-task" data-id="' + esc(task.id) + '">顺延</button>';
+  if (opts.showEdit && !skipped) actions += '<button type="button" class="mini-btn" data-action="edit-task" data-id="' + esc(task.id) + '" aria-label="编辑任务：' + esc(task.title) + '">编辑</button>';
   if (opts.showDelete) actions += '<button type="button" class="mini-btn danger" data-action="delete-task" data-id="' + esc(task.id) + '" aria-label="删除任务：' + esc(task.title) + '">删除</button>';
   return '<div class="task ' + (done ? 'is-done ' : '') + (overdue ? 'is-overdue' : '') + '">' +
     '<button type="button" class="task-check" data-action="toggle-task" data-id="' + esc(task.id) + '" aria-pressed="' + done + '" aria-label="' + (done ? '取消完成：' : '标记完成：') + esc(task.title) + '">' + CHECK + '</button>' +
@@ -751,7 +752,7 @@ function quickAddForm(kind) {
   return '<form class="quick-add" data-form="quick-task" data-kind="' + kind + '">' +
     '<input type="text" name="title" maxlength="80" placeholder="输入任务标题，如：整理 RAG 链路笔记" required aria-label="任务标题">' +
     '<select name="type" aria-label="任务类型">' + typeOptions('study') + '</select>' +
-    '<span class="num-field"><input type="number" name="estimate" min="0" max="600" step="10" value="30" aria-label="预计分钟"><span class="unit">分钟</span></span>' +
+    '<span class="num-field"><input type="number" name="estimate" min="0" max="600" step="5" value="30" aria-label="预计分钟"><span class="unit">分钟</span></span>' +
     (isPlan ? '<input type="date" name="dueDate" value="' + today() + '" aria-label="截止日期">' : '<input type="hidden" name="dueDate" value="' + today() + '">') +
     '<select name="phaseId" required aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', false, goal.id) + '</select>' +
     '<button type="submit" class="btn btn-primary">添加</button></form>';
@@ -817,11 +818,12 @@ function phaseCard(p, tasks) {
   const hasOutput = tasks.some(t => t.type === 'output' && t.status !== 'skipped');
   const active = inRange(today(), p.startDate, p.endDate);
   const taskList = tasks.length
-    ? '<div class="phase-tasks">' + tasks.map(t => renderTask(t, { showDelete: true })).join('') + '</div>'
+    ? '<div class="phase-tasks">' + tasks.map(t => renderTask(t, { showDelete: true, showEdit: true })).join('') + '</div>'
     : '<div class="phase-tasks"><div class="empty" style="padding:8px 0">还没有任务，在下方添加。</div></div>';
   return '<div class="phase ' + (active ? 'is-active' : '') + '">' +
     '<div class="phase-head"><div class="phase-title">' + esc(p.title) + (active ? '<span class="tag tag-active">进行中</span>' : '') + '</div>' +
-    '<button type="button" class="mini-btn danger" data-action="delete-phase" data-id="' + esc(p.id) + '" aria-label="删除阶段：' + esc(p.title) + '">删除</button></div>' +
+    '<div class="head-actions"><button type="button" class="mini-btn" data-action="edit-phase" data-id="' + esc(p.id) + '" aria-label="编辑阶段：' + esc(p.title) + '">编辑</button>' +
+    '<button type="button" class="mini-btn danger" data-action="delete-phase" data-id="' + esc(p.id) + '" aria-label="删除阶段：' + esc(p.title) + '">删除</button></div></div>' +
     '<div class="phase-meta">' + (p.startDate || '未设') + ' ~ ' + (p.endDate || '未设') + ' · 任务 ' + done + '/' + tasks.length + '</div>' +
     '<p class="phase-outcome">阶段产出：' + (esc(p.outcome) || '未填写') + '</p>' +
     (hasOutput ? '' : '<p class="warn-inline">本阶段还没有「输出」类任务，建议加一个可交付物。</p>') +
@@ -860,9 +862,9 @@ function viewPlan() {
     ? phasesOfGoal.map(p => phaseCard(p, visible.filter(t => t.phaseId === p.id))).join('')
     : '<div class="empty">这个目标还没有阶段。一个阶段建议 2–4 周，并写清结束时的产出。</div>';
   const orphanHtml = orphans.length
-    ? '<article class="card orphan"><div class="card-head"><div><div class="card-title">未归属阶段的任务</div><div class="card-sub">可删除后重新归属到阶段</div></div>' +
+    ? '<article class="card orphan"><div class="card-head"><div><div class="card-title">未归属阶段的任务</div><div class="card-sub">编辑可重新归属到阶段，或直接删除</div></div>' +
       '<span class="tag">' + orphans.length + ' 个</span></div><div class="orphan-list">' +
-      orphans.map(t => renderTask(t, { showDelete: true })).join('') + '</div></article>'
+      orphans.map(t => renderTask(t, { showDelete: true, showEdit: true })).join('') + '</div></article>'
     : '';
   return '<section class="stack">' +
     '<article class="card"><div class="card-head"><div><div class="card-title">学习目标</div><div class="card-sub">点击切换目标 · 归档的不参与今日任务</div></div>' + goalActions + '</div>' +
@@ -1072,6 +1074,7 @@ function formField(f, value) {
   const label = '<label class="field"><span>' + esc(f.label) + '</span>';
   if (f.type === 'textarea') return label + '<textarea name="' + f.name + '" rows="' + (f.rows || 3) + '" maxlength="' + (f.max || 200) + '" placeholder="' + esc(f.placeholder || '') + '">' + esc(value) + '</textarea></label>';
   return label + '<input type="' + (f.type || 'text') + '" name="' + f.name + '" value="' + esc(value) + '"' +
+    (f.type === 'number' ? ' min="' + f.min + '" max="' + f.max + '" step="' + (f.step || 1) + '"' : '') +
     (f.required ? ' required' : '') + (f.max ? ' maxlength="' + f.max + '"' : '') + ' placeholder="' + esc(f.placeholder || '') + '"></label>';
 }
 function openDialog(title, bodyHtml, okText, onOk) {
@@ -1122,24 +1125,56 @@ function openGoalCreateDialog() {
     save(); render(); toast('目标已创建，可添加阶段了');
   });
 }
-function openPhaseDialog() {
-  const g = activeGoal();
+function openPhaseDialog(phase) {
+  const g = phase ? goalById(phase.goalId) : activeGoal();
   if (!g) { toast('请先新建一个目标'); return; }
   const t = today();
-  openDialog('新增阶段（' + g.topic + '）',
-    formField({ name: 'title', label: '阶段名称', required: true, max: 40, placeholder: '例如：补齐检索与向量基础' }, '') +
-    formField({ name: 'startDate', label: '开始日期', type: 'date' }, t) +
-    formField({ name: 'endDate', label: '结束日期', type: 'date' }, addDays(t, 21)) +
-    formField({ name: 'outcome', label: '阶段结束时能做出什么', type: 'textarea', max: 160 }, ''),
-    '添加', fd => {
+  openDialog(phase ? '编辑阶段' : '新增阶段（' + g.topic + '）',
+    formField({ name: 'title', label: '阶段名称', required: true, max: 40, placeholder: '例如：补齐检索与向量基础' }, phase ? phase.title : '') +
+    formField({ name: 'startDate', label: '开始日期', type: 'date' }, phase ? phase.startDate : t) +
+    formField({ name: 'endDate', label: '结束日期', type: 'date' }, phase ? phase.endDate : addDays(t, 21)) +
+    formField({ name: 'outcome', label: '阶段结束时能做出什么', type: 'textarea', max: 160 }, phase ? phase.outcome : ''),
+    phase ? '保存' : '添加', fd => {
       const title = str(fd.get('title'));
       if (!title) { toast('请填写阶段名称'); return false; }
       const start = fd.get('startDate'), end = fd.get('endDate');
-      state.phases.push({
-        id: uid(), goalId: g.id, title, startDate: isDate(start) ? start : '', endDate: isDate(end) ? end : '', outcome: str(fd.get('outcome'))
-      });
+      if (phase) {
+        phase.title = title; phase.startDate = isDate(start) ? start : ''; phase.endDate = isDate(end) ? end : ''; phase.outcome = str(fd.get('outcome'));
+      } else {
+        state.phases.push({
+          id: uid(), goalId: g.id, title, startDate: isDate(start) ? start : '', endDate: isDate(end) ? end : '', outcome: str(fd.get('outcome'))
+        });
+      }
       state.phases.sort((a, b) => (a.startDate || '9999').localeCompare(b.startDate || '9999'));
-      save(); render(); toast('阶段已添加');
+      save(); render(); toast(phase ? '阶段已更新' : '阶段已添加');
+    });
+}
+function openTaskDialog(task) {
+  const phases = state.phases.filter(p => !task.goalId || p.goalId === task.goalId);
+  if (!phases.length) { toast('请先为这个目标添加阶段'); return; }
+  openDialog('编辑任务',
+    formField({ name: 'title', label: '任务标题', required: true, max: 80 }, task.title) +
+    '<label class="field"><span>任务类型</span><select name="type">' + typeOptions(task.type) + '</select></label>' +
+    formField({ name: 'estimate', label: '预计时长（分钟）', type: 'number', min: 0, max: 600, step: 5 }, task.estimate) +
+    formField({ name: 'dueDate', label: '截止日期', type: 'date' }, task.dueDate || today()) +
+    '<label class="field"><span>所属阶段</span><select name="phaseId">' + phaseOptions(task.phaseId, false, task.goalId) + '</select></label>',
+    '保存', fd => {
+      const title = str(fd.get('title'));
+      if (!title) { toast('请填写任务标题'); return false; }
+      const phase = state.phases.find(p => p.id === str(fd.get('phaseId')));
+      if (!phase) { toast('请选择所属阶段'); return false; }
+      const est = clamp(Math.round(num(fd.get('estimate'), task.estimate)), 0, 600);
+      if (task.status === 'done' && task.doneAt && est !== task.estimate) {
+        const c = getCheckin(task.doneAt);
+        if (c) { c.minutes = Math.max(0, c.minutes + (est - task.estimate)); cleanupCheckin(task.doneAt); }
+      }
+      task.title = title.slice(0, 80);
+      task.type = TYPES[fd.get('type')] ? fd.get('type') : task.type;
+      task.estimate = est;
+      task.dueDate = isDate(fd.get('dueDate')) ? fd.get('dueDate') : task.dueDate;
+      task.phaseId = phase.id;
+      task.goalId = phase.goalId;
+      save(); render(); toast('任务已更新');
     });
 }
 
@@ -1303,6 +1338,8 @@ document.addEventListener('click', e => {
     return;
   }
   if (action === 'add-phase') { openPhaseDialog(); return; }
+  if (action === 'edit-phase') { const phase = state.phases.find(p => p.id === id); if (phase) openPhaseDialog(phase); return; }
+  if (action === 'edit-task') { const task = findTask(id); if (task) openTaskDialog(task); return; }
   if (action === 'delete-phase') {
     const p = state.phases.find(x => x.id === id);
     if (!p) return;

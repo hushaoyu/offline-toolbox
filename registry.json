@@ -68,8 +68,8 @@
       "desc": "定目标、拆阶段、每日打卡、掌握度雷达与周复盘：纯静态单文件，数据只存在本机浏览器，支持 JSON 备份。",
       "icon": "SD",
       "entry": "./tools/study-desk/index.html",
-      "version": "1.0.0",
-      "size": "约 86 KB",
+      "version": "1.1.0",
+      "size": "约 102 KB",
       "tags": ["学习", "计划", "打卡", "复盘"],
       "recommended": true,
       "assets": ["./tools/study-desk/index.html"]
