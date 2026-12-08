@@ -29,20 +29,23 @@
         → render() 重新生成当前视图 → 恢复滚动位置 / toast 反馈
 ```
 
-持久化键为 `toolbox-study-desk-v1`，`schemaVersion: 1`。状态形状：
+持久化键为 `toolbox-study-desk-v1`，`schemaVersion: 2`（v2 起支持多目标）。状态形状：
 
 ```js
 {
-  schemaVersion: 1,
+  schemaVersion: 2,
   profile: { weeklyMinutesTarget, theme, createdAt, lastExportAt },
-  goal: { topic, outcome, deadline, motivation },
-  phases: [{ id, title, startDate, endDate, outcome }],
-  tasks: [{ id, title, type, phaseId, estimate, dueDate, status, doneAt }],
+  goals: [{ id, topic, outcome, deadline, motivation, archived }],  // 最多 20 个
+  activeGoalId,   // 当前在计划页操作的目标
+  phases: [{ id, goalId, title, startDate, endDate, outcome }],     // 最多 60 个
+  tasks: [{ id, goalId, phaseId, title, type, estimate, dueDate, status, doneAt, note }],  // 最多 1000 个
   checkins: [{ date, minutes, taskIds, note }],
   skills: [{ id, name, current, target, evidence }],
   reviews: [{ weekStart, doneRate, checkinDays, minutes, blockers, nextFocus, updatedAt }]
 }
 ```
+
+多目标语义：目标可并行、可归档（`archived: true` 不参与今日任务、计划页默认视图和周复盘统计，`weekStats()` 按归档 id 集合过滤）。`activeGoalId` 只是"计划页当前查看哪个目标"，不是全局唯一进行中目标。导入 v1 数据（含单个 `goal` 字段）时自动迁移为 `goals: [goal]`，phases/tasks 的 `goalId` 缺失时回填为活跃目标，指向已删除目标的记录会被丢弃。
 
 `reviewDraft` 与首次使用状态只存在于内存，不写入备份；未保存的复盘输入在切周或刷新后丢弃。
 

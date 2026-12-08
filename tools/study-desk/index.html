@@ -198,6 +198,13 @@
   .phase-tasks .task:first-child { border-top: 0; }
   .orphan-list { border-top: 1px solid var(--border); margin-top: 4px; }
   .orphan-list .task { padding: 8px 0; }
+  .goal-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .goal-chip { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; text-align: left; font: inherit; color: inherit; min-width: 0; }
+  .goal-chip strong { font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+  .goal-chip-meta { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .goal-chip.is-active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .goal-chip.is-archived { opacity: .55; }
+  .goal-chip-add { justify-content: center; align-items: center; border-style: dashed; color: var(--muted); }
 
   .radar { width: 100%; max-width: 380px; height: auto; margin: 0 auto; overflow: visible; }
   .radar-ring, .radar-axis { fill: none; stroke: var(--border); stroke-width: 1; }
@@ -323,7 +330,7 @@
 
 /* ========== 常量与工具 ========== */
 const KEY = 'toolbox-study-desk-v1';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const VIEWS = ['today', 'plan', 'mastery', 'review', 'settings'];
 const TYPES = { study: '学习', practice: '练习', output: '输出', reading: '阅读' };
 const LEVELS = ['未接触', '了解', '会用', '熟练', '能教别人'];
@@ -363,7 +370,7 @@ function emptyState() {
   return {
     schemaVersion: SCHEMA_VERSION,
     profile: { weeklyMinutesTarget: 480, weekStartsOn: 1, theme: 'auto', lastExportAt: null },
-    goal: { topic: '', outcome: '', deadline: '', motivation: '' },
+    goals: [], activeGoalId: null,
     phases: [], tasks: [], checkins: [], skills: [], reviews: []
   };
 }
@@ -376,20 +383,40 @@ function normalizeState(data) {
     s.profile.theme = ['auto', 'light', 'dark'].includes(data.profile.theme) ? data.profile.theme : 'auto';
     s.profile.lastExportAt = typeof data.profile.lastExportAt === 'string' ? data.profile.lastExportAt : null;
   }
-  const g = data.goal || {};
-  s.goal = { topic: str(g.topic), outcome: str(g.outcome), deadline: isDate(g.deadline) ? g.deadline : '', motivation: str(g.motivation) };
+  const goals = Array.isArray(data.goals) ? data.goals : (data.goal ? [data.goal] : []);
+  s.goals = goals.map(g => ({
+    id: str(g.id) || uid(), topic: str(g.topic), outcome: str(g.outcome),
+    deadline: isDate(g.deadline) ? g.deadline : '', motivation: str(g.motivation),
+    archived: !!g.archived
+  })).filter(g => g.topic).slice(0, 20);
+  s.activeGoalId = str(data.activeGoalId);
+  if (!s.goals.some(g => g.id === s.activeGoalId && !g.archived)) {
+    const active = s.goals.find(g => !g.archived);
+    s.activeGoalId = active ? active.id : null;
+  }
   s.phases = (Array.isArray(data.phases) ? data.phases : []).map(p => ({
-    id: str(p.id) || uid(), title: str(p.title),
+    id: str(p.id) || uid(), goalId: str(p.goalId) || s.activeGoalId, title: str(p.title),
     startDate: isDate(p.startDate) ? p.startDate : '', endDate: isDate(p.endDate) ? p.endDate : '',
     outcome: str(p.outcome)
-  })).filter(p => p.title).slice(0, 30);
+  })).filter(p => p.title).slice(0, 60);
   s.tasks = (Array.isArray(data.tasks) ? data.tasks : []).map(t => ({
-    id: str(t.id) || uid(), phaseId: t.phaseId ? str(t.phaseId) : null, title: str(t.title),
+    id: str(t.id) || uid(), goalId: str(t.goalId) || null, phaseId: t.phaseId ? str(t.phaseId) : null, title: str(t.title),
     type: TYPES[t.type] ? t.type : 'study', estimate: clamp(Math.round(num(t.estimate, 0)), 0, 1440),
     dueDate: isDate(t.dueDate) ? t.dueDate : '',
     status: ['todo', 'done', 'skipped'].includes(t.status) ? t.status : 'todo',
     doneAt: isDate(t.doneAt) ? t.doneAt : null, note: str(t.note)
-  })).filter(t => t.title).slice(0, 500);
+  })).filter(t => t.title).slice(0, 1000);
+  // 旧数据（v1）没有 goalId：任务挂在活跃目标下；phase 已带 goalId，优先跟随阶段。
+  const phaseGoal = new Map(s.phases.map(p => [p.id, p.goalId]));
+  s.tasks.forEach(t => {
+    if (!t.goalId) t.goalId = (t.phaseId && phaseGoal.get(t.phaseId)) || s.activeGoalId;
+  });
+  // 兜底：阶段/任务指向已删除目标时，归到活跃目标；没有活跃目标则丢弃。
+  const goalIds = new Set(s.goals.map(g => g.id));
+  if (s.activeGoalId) goalIds.add(s.activeGoalId);
+  s.phases = s.phases.filter(p => goalIds.has(p.goalId));
+  s.tasks = s.tasks.filter(t => t.goalId && goalIds.has(t.goalId));
+  s.tasks.forEach(t => { if (!t.phaseId || !s.phases.some(p => p.id === t.phaseId)) t.phaseId = null; });
   s.checkins = (Array.isArray(data.checkins) ? data.checkins : []).map(c => ({
     date: isDate(c.date) ? c.date : '', minutes: clamp(Math.round(num(c.minutes, 0)), 0, 1440),
     note: str(c.note).slice(0, 140), taskIds: Array.isArray(c.taskIds) ? c.taskIds.map(String) : []
@@ -442,68 +469,75 @@ function toast(msg) {
 }
 
 /* ========== 模板 ========== */
-function tPhase(title, startDate, endDate, outcome) { return { id: uid(), title, startDate, endDate, outcome }; }
-function tTask(phaseId, title, type, estimate, dueDate) { return { id: uid(), phaseId, title, type, estimate, dueDate, status: 'todo', doneAt: null, note: '' }; }
+function tGoal(topic, outcome, deadline, motivation) {
+  const g = { id: uid(), topic, outcome, deadline, motivation, archived: false };
+  return g;
+}
+function tPhase(goalId, title, startDate, endDate, outcome) { return { id: uid(), goalId, title, startDate, endDate, outcome }; }
+function tTask(phaseId, title, type, estimate, dueDate, goalId) { return { id: uid(), goalId: goalId || null, phaseId, title, type, estimate, dueDate, status: 'todo', doneAt: null, note: '' }; }
 function tSkill(name, current, target, evidence) { return { id: uid(), name, current, target, evidence }; }
 
 function buildTemplate(id) {
   const s = emptyState();
   const base = mondayOf(today());
   if (id === 'frontend') {
-    s.goal = { topic: '前端进阶', outcome: '能独立完成一个可上线的中后台项目', deadline: addDays(base, 84), motivation: '把零散的项目经验系统化，补上工程化与性能短板' };
-    const p1 = tPhase('语言内功与基础补强', base, addDays(base, 20), '能手写 Promise、防抖节流与常用工具函数');
-    const p2 = tPhase('框架与状态管理', addDays(base, 21), addDays(base, 41), '能独立完成一个中等复杂度的业务页面');
-    const p3 = tPhase('工程化与性能优化', addDays(base, 42), addDays(base, 62), '搭好构建、CI 与监控链路，并完成一次性能优化');
+    const goal = tGoal('前端进阶', '能独立完成一个可上线的中后台项目', addDays(base, 84), '把零散的项目经验系统化，补上工程化与性能短板');
+    s.goals = [goal]; s.activeGoalId = goal.id;
+    const p1 = tPhase(goal.id, '语言内功与基础补强', base, addDays(base, 20), '能手写 Promise、防抖节流与常用工具函数');
+    const p2 = tPhase(goal.id, '框架与状态管理', addDays(base, 21), addDays(base, 41), '能独立完成一个中等复杂度的业务页面');
+    const p3 = tPhase(goal.id, '工程化与性能优化', addDays(base, 42), addDays(base, 62), '搭好构建、CI 与监控链路，并完成一次性能优化');
     s.phases = [p1, p2, p3];
     s.tasks = [
-      tTask(p1.id, '复盘最近一个项目的技术难点', 'reading', 60, addDays(base, 2)),
-      tTask(p1.id, '手写 Promise 与异步工具函数', 'practice', 180, addDays(base, 5)),
-      tTask(p1.id, '整理事件循环与闭包笔记', 'study', 90, addDays(base, 8)),
-      tTask(p1.id, '输出：语言基础查漏补缺清单', 'output', 120, addDays(base, 18)),
-      tTask(p2.id, '完成列表页 + 详情页完整 CRUD', 'practice', 240, addDays(base, 25)),
-      tTask(p2.id, '梳理状态管理方案并做对比笔记', 'study', 90, addDays(base, 28)),
-      tTask(p2.id, '输出：可运行的中后台 demo 仓库', 'output', 300, addDays(base, 40)),
-      tTask(p3.id, '搭建 ESLint + Prettier + CI 流水线', 'practice', 180, addDays(base, 46)),
-      tTask(p3.id, '做一次首屏性能分析与优化', 'practice', 180, addDays(base, 52)),
-      tTask(p3.id, '输出：工程化与性能优化总结', 'output', 120, addDays(base, 60))
+      tTask(p1.id, '复盘最近一个项目的技术难点', 'reading', 60, addDays(base, 2), goal.id),
+      tTask(p1.id, '手写 Promise 与异步工具函数', 'practice', 180, addDays(base, 5), goal.id),
+      tTask(p1.id, '整理事件循环与闭包笔记', 'study', 90, addDays(base, 8), goal.id),
+      tTask(p1.id, '输出：语言基础查漏补缺清单', 'output', 120, addDays(base, 18), goal.id),
+      tTask(p2.id, '完成列表页 + 详情页完整 CRUD', 'practice', 240, addDays(base, 25), goal.id),
+      tTask(p2.id, '梳理状态管理方案并做对比笔记', 'study', 90, addDays(base, 28), goal.id),
+      tTask(p2.id, '输出：可运行的中后台 demo 仓库', 'output', 300, addDays(base, 40), goal.id),
+      tTask(p3.id, '搭建 ESLint + Prettier + CI 流水线', 'practice', 180, addDays(base, 46), goal.id),
+      tTask(p3.id, '做一次首屏性能分析与优化', 'practice', 180, addDays(base, 52), goal.id),
+      tTask(p3.id, '输出：工程化与性能优化总结', 'output', 120, addDays(base, 60), goal.id)
     ];
     s.skills = [tSkill('JavaScript / TS', 4, 5, '用 TS 做过业务项目'), tSkill('框架', 4, 5, 'Vue 3 + Pinia 项目经验'), tSkill('工程化', 2, 4, '会配基础 Vite'), tSkill('浏览器与网络', 3, 4, '了解缓存与 HTTP'), tSkill('可视化 / Node', 2, 3, '写过简单 Node 脚本'), tSkill('AI 应用', 1, 3, '')];
   } else if (id === 'ai') {
-    s.goal = { topic: 'AI 应用开发', outcome: '能独立做一个 RAG 小工具', deadline: addDays(base, 63), motivation: '把前端经验延伸到 AI 应用层' };
-    const p1 = tPhase('补齐检索与向量基础', base, addDays(base, 20), '跑通一个可检索的本地知识库 demo');
-    const p2 = tPhase('RAG 链路与效果调优', addDays(base, 21), addDays(base, 41), '能解释并调优召回、重排与提示词');
-    const p3 = tPhase('产品化与评测', addDays(base, 42), addDays(base, 56), '输出一个可演示、可评测的 RAG 应用');
+    const goal = tGoal('AI 应用开发', '能独立做一个 RAG 小工具', addDays(base, 63), '把前端经验延伸到 AI 应用层');
+    s.goals = [goal]; s.activeGoalId = goal.id;
+    const p1 = tPhase(goal.id, '补齐检索与向量基础', base, addDays(base, 20), '跑通一个可检索的本地知识库 demo');
+    const p2 = tPhase(goal.id, 'RAG 链路与效果调优', addDays(base, 21), addDays(base, 41), '能解释并调优召回、重排与提示词');
+    const p3 = tPhase(goal.id, '产品化与评测', addDays(base, 42), addDays(base, 56), '输出一个可演示、可评测的 RAG 应用');
     s.phases = [p1, p2, p3];
     s.tasks = [
-      tTask(p1.id, '通读一遍向量与 Embedding 基础', 'reading', 90, addDays(base, 2)),
-      tTask(p1.id, '搭一个本地向量库并写入文档', 'practice', 180, addDays(base, 5)),
-      tTask(p1.id, '对比三种切分策略的召回效果', 'practice', 150, addDays(base, 10)),
-      tTask(p1.id, '输出：可检索的知识库 demo', 'output', 180, addDays(base, 18)),
-      tTask(p2.id, '串起检索 → 重排 → 生成链路', 'practice', 240, addDays(base, 25)),
-      tTask(p2.id, '整理提示词模板与踩坑记录', 'study', 90, addDays(base, 30)),
-      tTask(p2.id, '输出：一份 RAG 链路说明文档', 'output', 120, addDays(base, 40)),
-      tTask(p3.id, '做一个最小可用界面', 'practice', 240, addDays(base, 47)),
-      tTask(p3.id, '设计 10 个评测问题并跑分', 'practice', 120, addDays(base, 51)),
-      tTask(p3.id, '输出：可演示的 RAG 应用', 'output', 180, addDays(base, 55))
+      tTask(p1.id, '通读一遍向量与 Embedding 基础', 'reading', 90, addDays(base, 2), goal.id),
+      tTask(p1.id, '搭一个本地向量库并写入文档', 'practice', 180, addDays(base, 5), goal.id),
+      tTask(p1.id, '对比三种切分策略的召回效果', 'practice', 150, addDays(base, 10), goal.id),
+      tTask(p1.id, '输出：可检索的知识库 demo', 'output', 180, addDays(base, 18), goal.id),
+      tTask(p2.id, '串起检索 → 重排 → 生成链路', 'practice', 240, addDays(base, 25), goal.id),
+      tTask(p2.id, '整理提示词模板与踩坑记录', 'study', 90, addDays(base, 30), goal.id),
+      tTask(p2.id, '输出：一份 RAG 链路说明文档', 'output', 120, addDays(base, 40), goal.id),
+      tTask(p3.id, '做一个最小可用界面', 'practice', 240, addDays(base, 47), goal.id),
+      tTask(p3.id, '设计 10 个评测问题并跑分', 'practice', 120, addDays(base, 51), goal.id),
+      tTask(p3.id, '输出：可演示的 RAG 应用', 'output', 180, addDays(base, 55), goal.id)
     ];
     s.skills = [tSkill('JavaScript / TS', 4, 4, '前端主力语言'), tSkill('框架', 4, 4, 'Vue 3 / React 都用过'), tSkill('工程化', 3, 4, 'Vite + CI 基础'), tSkill('浏览器与网络', 3, 3, 'HTTP / 缓存'), tSkill('可视化 / Node', 3, 4, '写过 Node 服务'), tSkill('AI 应用', 1, 4, '')];
   } else if (id === 'english') {
-    s.goal = { topic: '英语听说与阅读', outcome: '能无字幕看技术演讲并做一次英文分享', deadline: addDays(base, 84), motivation: '能直接读一手资料、开口表达想法' };
-    const p1 = tPhase('输入积累', base, addDays(base, 20), '每天有可记录的听力与阅读输入');
-    const p2 = tPhase('输出练习', addDays(base, 21), addDays(base, 41), '能就熟悉话题做 3 分钟口头表达');
-    const p3 = tPhase('场景实战', addDays(base, 42), addDays(base, 62), '完成一次英文技术分享');
+    const goal = tGoal('英语听说与阅读', '能无字幕看技术演讲并做一次英文分享', addDays(base, 84), '能直接读一手资料、开口表达想法');
+    s.goals = [goal]; s.activeGoalId = goal.id;
+    const p1 = tPhase(goal.id, '输入积累', base, addDays(base, 20), '每天有可记录的听力与阅读输入');
+    const p2 = tPhase(goal.id, '输出练习', addDays(base, 21), addDays(base, 41), '能就熟悉话题做 3 分钟口头表达');
+    const p3 = tPhase(goal.id, '场景实战', addDays(base, 42), addDays(base, 62), '完成一次英文技术分享');
     s.phases = [p1, p2, p3];
     s.tasks = [
-      tTask(p1.id, '精听一段 5 分钟技术演讲', 'practice', 60, addDays(base, 2)),
-      tTask(p1.id, '读一篇英文技术文章并记词', 'reading', 45, addDays(base, 5)),
-      tTask(p1.id, '整理高频表达 20 条', 'study', 60, addDays(base, 12)),
-      tTask(p1.id, '输出：第一周听力阅读清单', 'output', 60, addDays(base, 18)),
-      tTask(p2.id, '跟读并录音 3 分钟', 'practice', 60, addDays(base, 25)),
-      tTask(p2.id, '用英文复述一篇文章', 'practice', 60, addDays(base, 32)),
-      tTask(p2.id, '输出：3 分钟英文自我介绍稿', 'output', 90, addDays(base, 40)),
-      tTask(p3.id, '写一篇英文技术短文', 'practice', 120, addDays(base, 47)),
-      tTask(p3.id, '模拟一次英文分享并录音复盘', 'practice', 120, addDays(base, 54)),
-      tTask(p3.id, '输出：正式英文分享一次', 'output', 150, addDays(base, 60))
+      tTask(p1.id, '精听一段 5 分钟技术演讲', 'practice', 60, addDays(base, 2), goal.id),
+      tTask(p1.id, '读一篇英文技术文章并记词', 'reading', 45, addDays(base, 5), goal.id),
+      tTask(p1.id, '整理高频表达 20 条', 'study', 60, addDays(base, 12), goal.id),
+      tTask(p1.id, '输出：第一周听力阅读清单', 'output', 60, addDays(base, 18), goal.id),
+      tTask(p2.id, '跟读并录音 3 分钟', 'practice', 60, addDays(base, 25), goal.id),
+      tTask(p2.id, '用英文复述一篇文章', 'practice', 60, addDays(base, 32), goal.id),
+      tTask(p2.id, '输出：3 分钟英文自我介绍稿', 'output', 90, addDays(base, 40), goal.id),
+      tTask(p3.id, '写一篇英文技术短文', 'practice', 120, addDays(base, 47), goal.id),
+      tTask(p3.id, '模拟一次英文分享并录音复盘', 'practice', 120, addDays(base, 54), goal.id),
+      tTask(p3.id, '输出：正式英文分享一次', 'output', 150, addDays(base, 60), goal.id)
     ];
     s.skills = [tSkill('听力', 2, 4, ''), tSkill('口语', 1, 4, ''), tSkill('阅读', 3, 4, '能读英文文档'), tSkill('写作', 2, 3, ''), tSkill('词汇', 3, 4, ''), tSkill('语法', 2, 3, '')];
   }
@@ -519,6 +553,12 @@ function applyTemplate(id) {
 }
 
 /* ========== 选择器与派生数据 ========== */
+function activeGoal() {
+  return state.goals.find(g => g.id === state.activeGoalId && !g.archived) || null;
+}
+function goalById(id) { return state.goals.find(g => g.id === id) || null; }
+function liveGoals() { return state.goals.filter(g => !g.archived); }
+function archivedGoals() { return state.goals.filter(g => g.archived); }
 function getCheckin(date) { return state.checkins.find(c => c.date === date) || null; }
 function ensureCheckin(date) {
   let c = getCheckin(date);
@@ -541,11 +581,13 @@ function streakDays() {
 }
 function weekStats(ws) {
   const we = addDays(ws, 6);
-  const dueTasks = state.tasks.filter(t => inRange(t.dueDate, ws, we) && t.status !== 'skipped');
+  const archivedGoalIds = new Set(state.goals.filter(g => g.archived).map(g => g.id));
+  const inLive = t => !archivedGoalIds.has(t.goalId);
+  const dueTasks = state.tasks.filter(t => inLive(t) && inRange(t.dueDate, ws, we) && t.status !== 'skipped');
   const doneTasks = dueTasks.filter(t => t.status === 'done');
   const checkins = state.checkins.filter(c => inRange(c.date, ws, we));
   const notes = checkins.filter(c => c.note.trim());
-  const outputDone = state.tasks.filter(t => t.type === 'output' && t.status === 'done' && inRange(t.doneAt, ws, we));
+  const outputDone = state.tasks.filter(t => inLive(t) && t.type === 'output' && t.status === 'done' && inRange(t.doneAt, ws, we));
   return {
     dueTasks, doneTasks, checkins, notes, outputDone, checkinDays: checkins.length,
     minutes: checkins.reduce((sum, c) => sum + c.minutes, 0),
@@ -553,18 +595,18 @@ function weekStats(ws) {
   };
 }
 function nextPhaseDeadline() {
-  const t = today();
-  return state.phases.filter(p => p.endDate && p.endDate >= t).sort((a, b) => a.endDate.localeCompare(b.endDate))[0] || null;
+  const t = today(), ids = new Set(liveGoals().map(g => g.id));
+  return state.phases.filter(p => ids.has(p.goalId) && p.endDate && p.endDate >= t).sort((a, b) => a.endDate.localeCompare(b.endDate))[0] || null;
 }
 function activePhase() {
-  const t = today();
-  return state.phases.find(p => inRange(t, p.startDate, p.endDate))
-    || state.phases.find(p => p.startDate && p.startDate > t)
-    || state.phases[state.phases.length - 1] || null;
+  const t = today(), ids = new Set(liveGoals().map(g => g.id));
+  return state.phases.find(p => ids.has(p.goalId) && inRange(t, p.startDate, p.endDate))
+    || state.phases.find(p => ids.has(p.goalId) && p.startDate && p.startDate > t)
+    || state.phases.filter(p => ids.has(p.goalId))[state.phases.filter(p => ids.has(p.goalId)).length - 1] || null;
 }
 function todayTaskList() {
-  const t = today();
-  return state.tasks.filter(x => x.status !== 'skipped' && x.dueDate && x.dueDate <= t);
+  const t = today(), ids = new Set(liveGoals().map(g => g.id));
+  return state.tasks.filter(x => ids.has(x.goalId) && x.status !== 'skipped' && x.dueDate && x.dueDate <= t);
 }
 function findTask(id) { return state.tasks.find(t => t.id === id) || null; }
 function findSkill(id) { return state.skills.find(s => s.id === id) || null; }
@@ -598,6 +640,9 @@ function removeTask(taskId) {
   }
   state.checkins.forEach(c => { c.taskIds = (c.taskIds || []).filter(id => id !== taskId); });
   state.tasks = state.tasks.filter(t => t.id !== taskId);
+}
+function openDeletePhaseTasks(phaseId) {
+  state.tasks.filter(t => t.phaseId === phaseId).forEach(t => removeTask(t.id));
 }
 
 /* ========== 手写图表 ========== */
@@ -671,9 +716,10 @@ function statCard(label, value, unit, foot) {
 function typeOptions(selected) {
   return Object.keys(TYPES).map(k => '<option value="' + k + '"' + (k === selected ? ' selected' : '') + '>' + TYPES[k] + '</option>').join('');
 }
-function phaseOptions(selected, withNone) {
+function phaseOptions(selected, withNone, goalId) {
+  const list = goalId ? state.phases.filter(p => p.goalId === goalId) : state.phases;
   return (withNone ? '<option value="">无阶段</option>' : '') +
-    state.phases.map(p => '<option value="' + esc(p.id) + '"' + (p.id === selected ? ' selected' : '') + '>' + esc(p.title) + '</option>').join('');
+    list.map(p => '<option value="' + esc(p.id) + '"' + (p.id === selected ? ' selected' : '') + '>' + esc(p.title) + '</option>').join('');
 }
 function levelOptions(selected) {
   return LEVELS.map((name, i) => '<option value="' + (i + 1) + '"' + (i + 1 === selected ? ' selected' : '') + '>' + (i + 1) + ' · ' + name + '</option>').join('');
@@ -685,7 +731,8 @@ function renderTask(task, opts) {
   const days = task.dueDate ? diffDays(t, task.dueDate) : null;
   const dueText = !task.dueDate ? '未设截止' : days < 0 ? '逾期 ' + (-days) + ' 天' : days === 0 ? '今天到期' : days + ' 天后';
   const phase = state.phases.find(p => p.id === task.phaseId);
-  const meta = [dueText, task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : ''].filter(Boolean).join(' · ');
+  const goal = opts.showGoal ? goalById(task.goalId) : null;
+  const meta = [dueText, task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : '', goal ? '目标：' + goal.topic : ''].filter(Boolean).join(' · ');
   let actions = '';
   if (skipped) actions += '<button type="button" class="mini-btn" data-action="restore-task" data-id="' + esc(task.id) + '">恢复</button>';
   else if (opts.showSkip && !done) actions += '<button type="button" class="mini-btn" data-action="skip-task" data-id="' + esc(task.id) + '" aria-label="跳过：' + esc(task.title) + '">跳过</button>';
@@ -697,14 +744,16 @@ function renderTask(task, opts) {
     (skipped ? '<span class="tag tag-reading">已跳过</span>' : '') + '</div><div class="task-meta">' + esc(meta) + '</div></div>' + actions + '</div>';
 }
 function quickAddForm(kind) {
-  if (!state.phases.length) return '<div class="empty">任务必须归属阶段，请先<button type="button" class="link-btn" data-action="add-phase">新增阶段</button>。</div>';
+  const goal = activeGoal();
+  if (!goal) return '<div class="empty">还没有进行中的目标，请先在「计划」页新建一个目标。</div>';
+  if (!state.phases.some(p => p.goalId === goal.id)) return '<div class="empty">当前目标还没有阶段，请先<button type="button" class="link-btn" data-action="add-phase">新增阶段</button>。</div>';
   const ph = activePhase(), isPlan = kind === 'plan';
   return '<form class="quick-add" data-form="quick-task" data-kind="' + kind + '">' +
     '<input type="text" name="title" maxlength="80" placeholder="输入任务标题，如：整理 RAG 链路笔记" required aria-label="任务标题">' +
     '<select name="type" aria-label="任务类型">' + typeOptions('study') + '</select>' +
     '<span class="num-field"><input type="number" name="estimate" min="0" max="600" step="10" value="30" aria-label="预计分钟"><span class="unit">分钟</span></span>' +
     (isPlan ? '<input type="date" name="dueDate" value="' + today() + '" aria-label="截止日期">' : '<input type="hidden" name="dueDate" value="' + today() + '">') +
-    '<select name="phaseId" required aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', false) + '</select>' +
+    '<select name="phaseId" required aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', false, goal.id) + '</select>' +
     '<button type="submit" class="btn btn-primary">添加</button></form>';
 }
 
@@ -733,9 +782,9 @@ function viewToday() {
   const dueToday = pending.filter(x => x.dueDate === t);
   const doneToday = tasks.filter(x => x.status === 'done' && x.doneAt === t);
   let taskHtml = '';
-  if (overdue.length) taskHtml += '<div class="group-label">逾期 · 建议先处理</div>' + overdue.map(x => renderTask(x, { showSkip: true, showPostpone: true })).join('');
-  if (dueToday.length) taskHtml += '<div class="group-label">今天到期</div>' + dueToday.map(x => renderTask(x, { showSkip: true })).join('');
-  if (doneToday.length) taskHtml += '<div class="group-label">今天已完成 ' + doneToday.length + '</div>' + doneToday.map(x => renderTask(x, {})).join('');
+  if (overdue.length) taskHtml += '<div class="group-label">逾期 · 建议先处理</div>' + overdue.map(x => renderTask(x, { showSkip: true, showPostpone: true, showGoal: true })).join('');
+  if (dueToday.length) taskHtml += '<div class="group-label">今天到期</div>' + dueToday.map(x => renderTask(x, { showSkip: true, showGoal: true })).join('');
+  if (doneToday.length) taskHtml += '<div class="group-label">今天已完成 ' + doneToday.length + '</div>' + doneToday.map(x => renderTask(x, { showGoal: true })).join('');
   if (!taskHtml) taskHtml = '<div class="empty">今天没有到期任务。<br>可以在下面快速添加，或去「计划」里安排本周任务。</div>';
 
   return '<section class="stack">' +
@@ -750,7 +799,7 @@ function viewToday() {
       '<article class="card"><div class="card-head"><div><div class="card-title">本周节奏</div><div class="card-sub">' + shortDate(ws) + ' ~ ' + shortDate(addDays(ws, 6)) + ' · ' + fmtHours(wk.minutes) + ' / ' + fmtHours(target) + '</div></div></div>' +
         rhythmHtml(ws) + (wk.checkinDays ? '' : '<p class="hint" style="margin-top:12px">本周还没有打卡记录。</p>') + '</article>' +
     '</div>' +
-    '<article class="card"><div class="card-head"><div><div class="card-title">今日任务</div><div class="card-sub">' + pending.length + ' 个待完成 · ' + doneToday.length + ' 个今天已完成</div></div>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">今日任务</div><div class="card-sub">' + pending.length + ' 个待完成 · ' + doneToday.length + ' 个今天已完成 · 覆盖 ' + new Set(tasks.map(x => x.goalId)).size + ' 个目标</div></div>' +
       (overdue.length ? '<button type="button" class="btn btn-ghost" data-action="postpone-all">顺延全部逾期</button>' : '') + '</div>' +
       taskHtml +
       '<div class="minutes-row"><label for="minutes-input">今日学习时长</label><input id="minutes-input" type="number" min="0" step="5" value="' + minutes + '" aria-label="今日学习时长（分钟）"><span class="hint">分钟</span>' +
@@ -778,32 +827,51 @@ function phaseCard(p, tasks) {
     (hasOutput ? '' : '<p class="warn-inline">本阶段还没有「输出」类任务，建议加一个可交付物。</p>') +
     taskList + '</div>';
 }
+function goalSummary(g) {
+  const tasks = state.tasks.filter(t => t.goalId === g.id);
+  const done = tasks.filter(t => t.status === 'done').length;
+  const deadline = g.deadline ? '截止 ' + shortDate(g.deadline) : '未设截止';
+  const phases = state.phases.filter(p => p.goalId === g.id).length;
+  return '<button type="button" class="goal-chip' + (g.id === state.activeGoalId ? ' is-active' : '') + '" data-action="switch-goal" data-id="' + esc(g.id) + '" aria-pressed="' + (g.id === state.activeGoalId) + '">' +
+    '<strong>' + esc(g.topic) + '</strong><span class="goal-chip-meta">' + deadline + ' · ' + phases + ' 阶段 · 任务 ' + done + '/' + tasks.length + '</span></button>';
+}
 function viewPlan() {
-  const g = state.goal, ws = mondayOf(today()), we = addDays(ws, 6);
-  const goalHtml = g.topic
+  const g = activeGoal(), ws = mondayOf(today()), we = addDays(ws, 6);
+  const chips = liveGoals().map(goalSummary).join('') +
+    (archivedGoals().length ? archivedGoals().map(x => '<button type="button" class="goal-chip is-archived" data-action="unarchive-goal" data-id="' + esc(x.id) + '" title="点击恢复该目标">📦 ' + esc(x.topic) + '</button>').join('') : '') +
+    '<button type="button" class="goal-chip goal-chip-add" data-action="add-goal">＋ 新目标</button>';
+  const goalHtml = g
     ? '<h2 class="goal-topic">' + esc(g.topic) + '</h2><p class="goal-outcome">' + (esc(g.outcome) || '还没有写期望产出') + '</p>' +
       '<div class="goal-meta"><span>截止 ' + (g.deadline ? esc(g.deadline) + ' · 剩 ' + Math.max(0, diffDays(today(), g.deadline)) + ' 天' : '未设置') + '</span>' +
       (g.motivation ? '<span>动机：' + esc(g.motivation) + '</span>' : '') + '</div>'
-    : '<div class="empty">还没有设置学习目标。<button type="button" class="link-btn" data-action="edit-goal">现在设置</button></div>';
-  const visible = state.tasks.filter(t => planFilter === 'all' || inRange(t.dueDate, ws, we) || (t.dueDate && t.dueDate < ws && t.status === 'todo'))
+    : '<div class="empty">还没有进行中的目标。<button type="button" class="link-btn" data-action="add-goal">新建目标</button></div>';
+  const goalActions = g
+    ? '<div class="head-actions"><button type="button" class="btn btn-ghost" data-action="edit-goal">编辑目标</button>' +
+      '<button type="button" class="btn btn-ghost" data-action="archive-goal" data-id="' + esc(g.id) + '">归档</button>' +
+      '<button type="button" class="btn btn-danger" data-action="delete-goal" data-id="' + esc(g.id) + '">删除目标</button></div>'
+    : '';
+  const visible = state.tasks.filter(t => g && t.goalId === g.id &&
+      (planFilter === 'all' || inRange(t.dueDate, ws, we) || (t.dueDate && t.dueDate < ws && t.status === 'todo')))
     .slice().sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
-  const phaseIds = new Set(state.phases.map(p => p.id));
+  const phasesOfGoal = state.phases.filter(p => g && p.goalId === g.id);
+  const phaseIds = new Set(phasesOfGoal.map(p => p.id));
   const orphans = visible.filter(t => !t.phaseId || !phaseIds.has(t.phaseId));
-  const phaseHtml = state.phases.length
-    ? state.phases.map(p => phaseCard(p, visible.filter(t => t.phaseId === p.id))).join('')
-    : '<div class="empty">还没有阶段。一个阶段建议 2–4 周，并写清结束时的产出。</div>';
+  const phaseHtml = phasesOfGoal.length
+    ? phasesOfGoal.map(p => phaseCard(p, visible.filter(t => t.phaseId === p.id))).join('')
+    : '<div class="empty">这个目标还没有阶段。一个阶段建议 2–4 周，并写清结束时的产出。</div>';
   const orphanHtml = orphans.length
-    ? '<article class="card orphan"><div class="card-head"><div><div class="card-title">未归属阶段的任务</div><div class="card-sub">旧数据遗留，可删除后重新归属到阶段</div></div>' +
+    ? '<article class="card orphan"><div class="card-head"><div><div class="card-title">未归属阶段的任务</div><div class="card-sub">可删除后重新归属到阶段</div></div>' +
       '<span class="tag">' + orphans.length + ' 个</span></div><div class="orphan-list">' +
       orphans.map(t => renderTask(t, { showDelete: true })).join('') + '</div></article>'
     : '';
   return '<section class="stack">' +
-    '<article class="card"><div class="card-head"><div><div class="card-title">学习目标</div><div class="card-sub">一个主题，一个可交付产出</div></div>' +
-      '<button type="button" class="btn btn-ghost" data-action="edit-goal">' + (g.topic ? '编辑目标' : '设置目标') + '</button></div>' + goalHtml + '</article>' +
+    '<article class="card"><div class="card-head"><div><div class="card-title">学习目标</div><div class="card-sub">点击切换目标 · 归档的不参与今日任务</div></div>' + goalActions + '</div>' +
+      '<div class="goal-chips">' + chips + '</div>' + goalHtml + '</article>' +
     '<article class="card"><div class="card-head"><div><div class="card-title">阶段 · 任务</div><div class="card-sub">任务归属阶段，按阶段展开 · ' + shortDate(ws) + ' ~ ' + shortDate(we) + '</div></div>' +
       '<div class="head-actions"><div class="seg"><button type="button" class="seg-btn ' + (planFilter === 'week' ? 'is-active' : '') + '" data-action="plan-filter" data-id="week">本周</button>' +
       '<button type="button" class="seg-btn ' + (planFilter === 'all' ? 'is-active' : '') + '" data-action="plan-filter" data-id="all">全部</button></div>' +
-      '<button type="button" class="btn" data-action="add-phase">＋ 新增阶段</button></div></div>' + phaseHtml + quickAddForm('plan') + '</article>' +
+      (g ? '<button type="button" class="btn" data-action="add-phase">＋ 新增阶段</button>' : '') + '</div></div>' + phaseHtml +
+      (g ? quickAddForm('plan') : '') + '</article>' +
     orphanHtml +
     '</section>';
 }
@@ -864,11 +932,37 @@ function buildReviewMarkdown(ws) {
     '- 最大卡点：' + (draft.blockers.trim() || '未填写'),
     '- 下周重点：' + (draft.nextFocus.filter(Boolean).join('；') || '未填写'),
     '',
-    '### 本周记录'
+    '### 按目标'
   ];
+  const goalIds = [...new Set(info.dueTasks.concat(info.outputDone).map(t => t.goalId))];
+  if (goalIds.length) {
+    goalIds.forEach(gid => {
+      const goal = goalById(gid);
+      if (!goal) return;
+      const due = info.dueTasks.filter(t => t.goalId === gid);
+      const done = due.filter(t => t.status === 'done').length;
+      const outputs = info.outputDone.filter(t => t.goalId === gid).length;
+      lines.push('- ' + goal.topic + '：' + done + '/' + due.length + (outputs ? '，输出 ' + outputs + ' 个' : ''));
+    });
+  } else lines.push('- （本周没有目标相关任务）');
+  lines.push('', '### 本周记录');
   if (info.notes.length) info.notes.forEach(c => lines.push('- ' + c.date.slice(5) + '：' + c.note.trim()));
   else lines.push('- （暂无记录）');
   return lines.join('\n');
+}
+function goalBreakdownHtml(info) {
+  const goalIds = [...new Set(info.dueTasks.map(t => t.goalId))];
+  if (!goalIds.length) return '';
+  const rows = goalIds.map(gid => {
+    const goal = goalById(gid);
+    if (!goal) return '';
+    const due = info.dueTasks.filter(t => t.goalId === gid);
+    const done = due.filter(t => t.status === 'done').length;
+    const outputs = info.outputDone.filter(t => t.goalId === gid).length;
+    return '<div class="gap-row"><span>' + esc(goal.topic) + '</span><span class="gap-track"><i style="width:' + (due.length ? Math.round(done / due.length * 100) : 0) + '%"></i></span>' +
+      '<span class="mono muted">' + done + '/' + due.length + (outputs ? ' · 输出 ' + outputs : '') + '</span></div>';
+  }).join('');
+  return '<div class="gap-list" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border)"><div class="card-sub" style="margin-bottom:8px">按目标完成度</div>' + rows + '</div>';
 }
 function viewReview() {
   const ws = ensureReviewDraft(reviewWeekStart || mondayOf(today())).weekStart;
@@ -884,7 +978,8 @@ function viewReview() {
         statCard('打卡天数', String(info.checkinDays), '天', '有记录的自然日') +
         statCard('学习时长', fmtHours(info.minutes), '', '目标 ' + fmtHours(state.profile.weeklyMinutesTarget)) +
         statCard('输出任务', String(info.outputDone.length), '个', '有可交付成果') +
-      '</div></article>' +
+      '</div>' +
+      goalBreakdownHtml(info) + '</article>' +
     '<div class="grid-2">' +
       '<article class="card"><div class="card-head"><div><div class="card-title">最近 4 周</div><div class="card-sub">' + shortDate(addDays(ws, -21)) + ' ~ ' + shortDate(addDays(ws, 6)) + '</div></div></div>' +
         heatmapHtml(ws, dailyTarget()) +
@@ -920,7 +1015,7 @@ function viewSettings() {
       '<div class="data-row"><span>上次导出</span><span>' + esc(stamp(p.lastExportAt)) + '</span></div>' +
       '<div class="data-row"><span>数据体积</span><span>' + dataSize() + '</span></div>' +
       '<div class="data-row"><span>数据版本</span><span>schema v' + state.schemaVersion + '</span></div>' +
-      '<div class="data-row"><span>当前内容</span><span>' + state.tasks.length + ' 任务 · ' + state.checkins.length + ' 天打卡 · ' + state.skills.length + ' 维度 · ' + state.reviews.length + ' 篇复盘</span></div>' +
+      '<div class="data-row"><span>当前内容</span><span>' + state.goals.length + ' 目标（' + liveGoals().length + ' 进行中）· ' + state.tasks.length + ' 任务 · ' + state.checkins.length + ' 天打卡 · ' + state.skills.length + ' 维度 · ' + state.reviews.length + ' 篇复盘</span></div>' +
       '<div class="data-actions"><button type="button" class="btn btn-primary" data-action="export-json">导出 JSON</button>' +
       '<button type="button" class="btn" data-action="import-json">导入 JSON</button>' +
       '<button type="button" class="btn btn-danger" data-action="clear-data">清空数据</button></div>' +
@@ -965,24 +1060,43 @@ function openDialog(title, bodyHtml, okText, onOk) {
     root.innerHTML = '';
   });
 }
-function openGoalDialog() {
-  const g = state.goal;
-  openDialog('编辑学习目标',
-    formField({ name: 'topic', label: '主题', required: true, max: 60, placeholder: '例如：AI 应用开发' }, g.topic) +
+function goalFormFields(g) {
+  return formField({ name: 'topic', label: '主题', required: true, max: 60, placeholder: '例如：AI 应用开发' }, g.topic) +
     formField({ name: 'outcome', label: '期望产出', type: 'textarea', max: 160, placeholder: '能独立做出什么' }, g.outcome) +
     formField({ name: 'deadline', label: '截止日期', type: 'date' }, g.deadline) +
-    formField({ name: 'motivation', label: '学习动机', type: 'textarea', max: 160 }, g.motivation),
-    '保存', fd => {
-      const topic = str(fd.get('topic'));
-      if (!topic) { toast('请填写主题'); return false; }
-      const deadline = fd.get('deadline');
-      state.goal = { topic, outcome: str(fd.get('outcome')), deadline: isDate(deadline) ? deadline : '', motivation: str(fd.get('motivation')) };
-      save(); render(); toast('目标已更新');
-    });
+    formField({ name: 'motivation', label: '学习动机', type: 'textarea', max: 160 }, g.motivation);
+}
+function readGoalForm(fd) {
+  const topic = str(fd.get('topic'));
+  if (!topic) { toast('请填写主题'); return null; }
+  const deadline = fd.get('deadline');
+  return { topic, outcome: str(fd.get('outcome')), deadline: isDate(deadline) ? deadline : '', motivation: str(fd.get('motivation')) };
+}
+function openGoalDialog() {
+  const g = activeGoal();
+  if (!g) { openGoalCreateDialog(); return; }
+  openDialog('编辑目标：' + g.topic, goalFormFields(g), '保存', fd => {
+    const next = readGoalForm(fd);
+    if (!next) return false;
+    Object.assign(g, next);
+    save(); render(); toast('目标已更新');
+  });
+}
+function openGoalCreateDialog() {
+  openDialog('新建学习目标', goalFormFields({ topic: '', outcome: '', deadline: '', motivation: '' }), '创建', fd => {
+    const next = readGoalForm(fd);
+    if (!next) return false;
+    const goal = { id: uid(), ...next, archived: false };
+    state.goals.push(goal);
+    state.activeGoalId = goal.id;
+    save(); render(); toast('目标已创建，可添加阶段了');
+  });
 }
 function openPhaseDialog() {
+  const g = activeGoal();
+  if (!g) { toast('请先新建一个目标'); return; }
   const t = today();
-  openDialog('新增阶段',
+  openDialog('新增阶段（' + g.topic + '）',
     formField({ name: 'title', label: '阶段名称', required: true, max: 40, placeholder: '例如：补齐检索与向量基础' }, '') +
     formField({ name: 'startDate', label: '开始日期', type: 'date' }, t) +
     formField({ name: 'endDate', label: '结束日期', type: 'date' }, addDays(t, 21)) +
@@ -992,7 +1106,7 @@ function openPhaseDialog() {
       if (!title) { toast('请填写阶段名称'); return false; }
       const start = fd.get('startDate'), end = fd.get('endDate');
       state.phases.push({
-        id: uid(), title, startDate: isDate(start) ? start : '', endDate: isDate(end) ? end : '', outcome: str(fd.get('outcome'))
+        id: uid(), goalId: g.id, title, startDate: isDate(start) ? start : '', endDate: isDate(end) ? end : '', outcome: str(fd.get('outcome'))
       });
       state.phases.sort((a, b) => (a.startDate || '9999').localeCompare(b.startDate || '9999'));
       save(); render(); toast('阶段已添加');
@@ -1060,8 +1174,8 @@ function importFile(file) {
     const next = normalizeState(data);
     openDialog('确认导入',
       '<p>导入会<strong>覆盖</strong>当前全部数据，不做合并。建议先导出当前数据。</p>' +
-      '<div class="data-row"><span>目标</span><span>' + esc(next.goal.topic || '未设置') + '</span></div>' +
-      '<div class="data-row"><span>内容</span><span>' + next.phases.length + ' 阶段 · ' + next.tasks.length + ' 任务 · ' + next.checkins.length + ' 天打卡 · ' + next.skills.length + ' 维度</span></div>',
+      '<div class="data-row"><span>目标</span><span>' + esc(next.goals.map(g => g.topic).join('、') || '未设置') + '</span></div>' +
+      '<div class="data-row"><span>内容</span><span>' + next.goals.length + ' 目标 · ' + next.phases.length + ' 阶段 · ' + next.tasks.length + ' 任务 · ' + next.checkins.length + ' 天打卡 · ' + next.skills.length + ' 维度</span></div>',
       '确认覆盖', () => {
         state = next; rawBackup = null; loadWarning = ''; reviewWeekStart = null; reviewDraft = null;
         saveNow(); applyTheme();
@@ -1115,13 +1229,56 @@ document.addEventListener('click', e => {
     return;
   }
   if (action === 'edit-goal') { openGoalDialog(); return; }
+  if (action === 'add-goal') { openGoalCreateDialog(); return; }
+  if (action === 'switch-goal') {
+    const goal = goalById(id);
+    if (goal) { state.activeGoalId = goal.id; planFilter = 'week'; save(); render(); }
+    return;
+  }
+  if (action === 'archive-goal') {
+    const goal = goalById(id);
+    if (!goal) return;
+    const pending = state.tasks.filter(t => t.goalId === id && t.status === 'todo').length;
+    openDialog('归档目标', '<p>归档「' + esc(goal.topic) + '」后，它的' + pending + ' 个待办任务不再出现在今日页，随时可以取消归档恢复。</p>', '归档', () => {
+      goal.archived = true;
+      if (state.activeGoalId === id) {
+        const next = liveGoals()[0];
+        state.activeGoalId = next ? next.id : null;
+      }
+      save(); render(); toast('目标已归档');
+    });
+    return;
+  }
+  if (action === 'unarchive-goal') {
+    const goal = goalById(id);
+    if (goal) { goal.archived = false; if (!state.activeGoalId) state.activeGoalId = goal.id; save(); render(); toast('已恢复目标'); }
+    return;
+  }
+  if (action === 'delete-goal') {
+    const goal = goalById(id);
+    if (!goal) return;
+    const nPhases = state.phases.filter(p => p.goalId === id).length;
+    const nTasks = state.tasks.filter(t => t.goalId === id).length;
+    openDialog('删除目标', '<p>删除「' + esc(goal.topic) + '」会同时删除它的 ' + nPhases + ' 个阶段、' + nTasks + ' 个任务，无法恢复。建议先归档或导出备份。</p>', '确认删除', () => {
+      state.phases.filter(p => p.goalId === id).forEach(p => openDeletePhaseTasks(p.id));
+      state.tasks.filter(t => t.goalId === id).forEach(t => removeTask(t.id));
+      state.phases = state.phases.filter(p => p.goalId !== id);
+      state.goals = state.goals.filter(g => g.id !== id);
+      if (state.activeGoalId === id) {
+        const next = liveGoals()[0];
+        state.activeGoalId = next ? next.id : null;
+      }
+      save(); render(); toast('目标已删除');
+    });
+    return;
+  }
   if (action === 'add-phase') { openPhaseDialog(); return; }
   if (action === 'delete-phase') {
     const p = state.phases.find(x => x.id === id);
     if (!p) return;
     openDialog('删除阶段', '<p>删除「' + esc(p.title) + '」会同时删除该阶段下的 ' + state.tasks.filter(t => t.phaseId === id).length + ' 个任务。</p>', '确认删除', () => {
       state.phases = state.phases.filter(x => x.id !== id);
-      state.tasks.filter(t => t.phaseId === id).forEach(t => removeTask(t.id));
+      openDeletePhaseTasks(id);
       save(); render(); toast('阶段已删除');
     });
     return;
@@ -1224,10 +1381,12 @@ document.addEventListener('submit', e => {
     if (!title) return;
     const type = TYPES[fd.get('type')] ? fd.get('type') : 'study';
     const phaseId = str(fd.get('phaseId'));
-    if (!state.phases.some(p => p.id === phaseId)) return;
+    const phase = state.phases.find(p => p.id === phaseId);
+    const goal = activeGoal();
+    if (!phase || !goal || phase.goalId !== goal.id) return;
     const due = fd.get('dueDate');
     state.tasks.push({
-      id: uid(), phaseId, title, type,
+      id: uid(), goalId: goal.id, phaseId, title, type,
       estimate: clamp(Math.round(num(fd.get('estimate'), 30)), 0, 600),
       dueDate: isDate(due) ? due : today(), status: 'todo', doneAt: null, note: ''
     });
