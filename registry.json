@@ -7,7 +7,7 @@
       "desc": "粘贴或拖入 Markdown，一键复制富文本，粘进 OneNote 保留标题、列表、代码块和表格样式；也支持 ?src= 直接打开仓库内文档。",
       "icon": "MD",
       "entry": "./tools/markdown-onenote/index.html",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "size": "约 58 KB",
       "tags": [
         "Markdown",
