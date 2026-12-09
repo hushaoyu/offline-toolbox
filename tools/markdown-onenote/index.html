@@ -358,6 +358,19 @@ const sum = (a, b) => a + b;
     }
   }
 
+  // 预览中点击相对 .md 链接：按当前文档目录解析，并在本预览器内打开，避免解析到工具目录后 404。
+  preview.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('a[href]');
+    if (!link || !target) return;
+    var href = link.getAttribute('href');
+    if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) return;
+    var url = null;
+    try { url = new URL(href, target.href); } catch (err) { return; }
+    if (url.origin !== location.origin || !/\.md$/i.test(url.pathname)) return;
+    e.preventDefault();
+    location.href = location.pathname + '?embed=1&view=preview&src=' + encodeURIComponent(url.pathname);
+  });
+
   // 拖入本地 .md 文件直接预览；只读取本地内容，不上传。
   var mdExt = /\.(md|markdown|txt)$/i;
   window.addEventListener('dragover', function (e) {

@@ -72,6 +72,8 @@
 | [大文件上传实验室 · 设计文档](docs/tools/upload-lab/design.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/design.md&view=preview) |
 | [大文件上传实验室 · 实施计划](docs/tools/upload-lab/plan.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/upload-lab/plan.md&view=preview) |
 | [学习工作台 · 技术实现文档](docs/tools/study-desk/implementation.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/study-desk/implementation.md&view=preview) |
+| [面试知识库 · Vue 专题设计](docs/tools/face-note/vue-topics.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/face-note/vue-topics.md&view=preview) |
+| [面试知识库 · React 专题设计](docs/tools/face-note/react-topics.md) | [打开预览](./tools/markdown-onenote/index.html?src=../../docs/tools/face-note/react-topics.md&view=preview) |
 
 ## 本地预览
 
