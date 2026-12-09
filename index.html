@@ -294,10 +294,10 @@
   .doc-row + .doc-row { border-top: 1px solid var(--border); }
   .doc-row:hover { background: var(--surface-2); border-left-color: var(--accent); }
   .doc-row-badge {
-    width: 24px; height: 24px; flex: 0 0 auto; display: grid; place-items: center;
-    border: 1px solid var(--accent-line); border-radius: 6px;
+    min-width: 30px; height: 24px; flex: 0 0 auto; display: grid; place-items: center;
+    padding: 0 6px; border: 1px solid var(--accent-line); border-radius: 6px;
     background: var(--accent-soft); color: var(--accent);
-    font: 700 9px var(--mono);
+    font: 700 9px var(--mono); letter-spacing: .02em;
   }
   .doc-row-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
   .doc-row-title {
@@ -825,6 +825,14 @@
     return tool ? tool.name : (doc.tool || '通用文档');
   }
 
+  // 文档唯一编号：固定写入 registry（D001、D002…），供任务备注长期引用。
+  function docNoLabel(doc) {
+    if (!doc || !doc.no) return 'MD';
+    var n = String(doc.no);
+    while (n.length < 3) n = '0' + n;
+    return 'D' + n;
+  }
+
   function makeDocRow(doc) {
     var row = document.createElement('div');
     row.className = 'doc-row';
@@ -835,7 +843,8 @@
 
     var badge = document.createElement('span');
     badge.className = 'doc-row-badge';
-    badge.textContent = 'MD';
+    badge.textContent = docNoLabel(doc);
+    badge.title = '文档编号 ' + docNoLabel(doc);
 
     var body = document.createElement('div');
     body.className = 'doc-row-body';
@@ -915,7 +924,10 @@
 
   // 文档按所属工具分组展示，未标注 tool 的归入「通用文档」。
   function renderDocs() {
-    var visibleDocs = filterDocsByTitle(documents, docQuery);
+    // 分组内按登记顺序（即添加顺序，对应唯一编号）排列。
+    var visibleDocs = filterDocsByTitle(documents, docQuery).slice().sort(function (a, b) {
+      return (a.no == null ? Infinity : a.no) - (b.no == null ? Infinity : b.no);
+    });
     var searching = !!String(docQuery || '').trim();
     var groups = [];
     var groupMap = {};

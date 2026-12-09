@@ -117,7 +117,8 @@
   .btn-danger { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-line); }
   .mini-btn { border: 0; background: transparent; color: var(--muted); font-size: 11.5px; padding: 3px 5px; border-radius: 6px; white-space: nowrap; }
   .mini-btn:hover { color: var(--text); background: var(--surface-2); }
-  .mini-btn.danger:hover { color: var(--danger); }
+  .mini-btn.danger { color: var(--danger); }
+  .mini-btn.danger:hover { color: var(--danger); background: var(--danger-soft); }
   .link-btn { border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 2px 4px; }
   .link-btn:hover { text-decoration: underline; }
   .seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
@@ -266,6 +267,7 @@
   .dlg-form { padding: 18px; display: grid; gap: 12px; }
   .dlg h3 { font-size: 15px; padding: 16px 18px 0; }
   .dlg-body { font-size: 12.5px; color: var(--muted); padding: 12px 18px 4px; line-height: 1.6; }
+  .dlg-body > .field + .field { margin-top: 12px; }
   .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px 18px; }
   .counter { font-size: 11px; color: var(--faint); font-family: var(--mono); }
   .row-between { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
@@ -875,7 +877,8 @@ function renderTask(task, opts) {
     const dayNo = clamp(diffDays(task.startDate, t) + 1, 1, total);
     rangeText = done ? '共 ' + total + ' 天' : '第 ' + dayNo + '/' + total + ' 天';
   }
-  const meta = [dueText, rangeText, worked ? '已计时 ' + fmtMinutes(Math.round(worked / 60)) : '', task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : '', goal ? '目标：' + goal.topic : ''].filter(Boolean).join(' · ');
+  const startText = task.startDate ? '开始 ' + shortDate(task.startDate) : '';
+  const meta = [startText, dueText, rangeText, worked ? '已计时 ' + fmtMinutes(Math.round(worked / 60)) : '', task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : '', goal ? '目标：' + goal.topic : ''].filter(Boolean).join(' · ');
   const running = !!(state.timer && state.timer.taskId === task.id);
   let actions = '';
   if (opts.showTimer && !done && !skipped) {
@@ -902,18 +905,40 @@ function renderTask(task, opts) {
     (skipped ? '<span class="tag tag-reading">已跳过</span>' : '') + (running ? '<span class="tag tag-active">计时中</span>' : '') + '</div><div class="task-meta">' + esc(meta) + '</div></div>' +
     (actions ? '<div class="task-actions">' + actions + '</div>' : '') + '</div>';
 }
+// 把日期夹到 [min, max] 区间内。
+function clampDate(d, min, max) {
+  if (min && d < min) return min;
+  if (max && d > max) return max;
+  return d;
+}
+// 依据阶段范围给出任务默认日期：优先今天，超出则贴到阶段边界，保证默认落在阶段内。
+function taskDefaultDates(phase) {
+  const t = today();
+  let start = t, due = t;
+  if (phase && phase.startDate && phase.endDate) {
+    start = clampDate(t, phase.startDate, phase.endDate);
+    due = start;
+  } else if (phase && phase.startDate) {
+    start = t < phase.startDate ? phase.startDate : t;
+    due = start;
+  } else if (phase && phase.endDate) {
+    due = t > phase.endDate ? phase.endDate : t;
+    start = due;
+  }
+  return { start, due };
+}
 function quickAddForm(kind) {
   const goal = activeGoal();
   if (!goal) return '<div class="empty">还没有进行中的目标，请先在「计划」页新建一个目标。</div>';
   if (!state.phases.some(p => p.goalId === goal.id)) return '<div class="empty">当前目标还没有阶段，请先<button type="button" class="link-btn" data-action="add-phase">新增阶段</button>。</div>';
-  const ph = activePhase(), isPlan = kind === 'plan';
+  const ph = activePhase(), isPlan = kind === 'plan', dd = taskDefaultDates(ph);
   return '<form class="quick-add" data-form="quick-task" data-kind="' + kind + '">' +
     '<input type="text" name="title" maxlength="80" placeholder="输入任务标题，如：整理 RAG 链路笔记" required aria-label="任务标题">' +
     '<select name="type" aria-label="任务类型">' + typeOptions('study') + '</select>' +
     '<span class="num-field"><input type="number" name="estimate" min="0" max="600" step="5" value="30" aria-label="预计分钟"><span class="unit">分钟</span></span>' +
     (isPlan
-      ? '<input type="date" name="startDate" value="' + today() + '" aria-label="开始日期" title="开始日期">' +
-        '<input type="date" name="dueDate" value="' + today() + '" aria-label="截止日期" title="截止日期">'
+      ? '<input type="date" name="startDate" value="' + dd.start + '" aria-label="开始日期" title="开始日期">' +
+        '<input type="date" name="dueDate" value="' + dd.due + '" aria-label="截止日期" title="截止日期">'
       : '<input type="hidden" name="startDate" value="' + today() + '"><input type="hidden" name="dueDate" value="' + today() + '">') +
     '<select name="phaseId" required aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', false, goal.id) + '</select>' +
     '<button type="submit" class="btn btn-primary">添加</button></form>';
@@ -1292,6 +1317,9 @@ function openPhaseDialog(phase) {
       const title = str(fd.get('title'));
       if (!title) { toast('请填写阶段名称'); return false; }
       const start = fd.get('startDate'), end = fd.get('endDate');
+      const s = isDate(start) ? start : '', e = isDate(end) ? end : '';
+      if (s && e && s > e) { toast('阶段开始日期不能晚于结束日期'); return false; }
+      if (g.deadline && e && e > g.deadline) { toast('阶段结束日期不能晚于目标截止（' + shortDate(g.deadline) + '）'); return false; }
       if (phase) {
         phase.title = title; phase.startDate = isDate(start) ? start : ''; phase.endDate = isDate(end) ? end : ''; phase.outcome = str(fd.get('outcome'));
       } else {
@@ -1323,6 +1351,8 @@ function openTaskDialog(task) {
       const startDate = isDate(start) ? start : '';
       const dueDate = isDate(due) ? due : task.dueDate;
       if (startDate && dueDate && startDate > dueDate) { toast('开始日期不能晚于截止日期'); return false; }
+      if (phase.startDate && startDate && startDate < phase.startDate) { toast('任务开始日期不能早于阶段开始（' + shortDate(phase.startDate) + '）'); return false; }
+      if (phase.endDate && dueDate && dueDate > phase.endDate) { toast('任务截止日期不能晚于阶段结束（' + shortDate(phase.endDate) + '）'); return false; }
       if (task.status === 'done' && task.doneAt && est !== task.estimate && !(task.logs || []).length) {
         const c = getCheckin(task.doneAt);
         if (c) { c.minutes = Math.max(0, c.minutes + (est - task.estimate)); cleanupCheckin(task.doneAt); }
@@ -1557,6 +1587,18 @@ document.addEventListener('change', e => {
   const el = e.target, action = el.dataset.action;
   if (el.id === 'import-file') { importFile(el.files && el.files[0]); el.value = ''; return; }
   if (!state) return;
+  // 计划快速添加：切换所属阶段时，把日期默认值同步到该阶段范围内
+  if (el.name === 'phaseId' && el.closest('form[data-form="quick-task"]')) {
+    const form = el.closest('form[data-form="quick-task"]');
+    const startInput = form.querySelector('input[name="startDate"]');
+    const dueInput = form.querySelector('input[name="dueDate"]');
+    const phase = state.phases.find(p => p.id === el.value);
+    if (phase && startInput && dueInput && startInput.type === 'date') {
+      const dd = taskDefaultDates(phase);
+      startInput.value = dd.start; dueInput.value = dd.due;
+    }
+    return;
+  }
   if (action === 'skill-current' || action === 'skill-target') {
     const sk = findSkill(el.dataset.id);
     if (sk) { sk[action === 'skill-current' ? 'current' : 'target'] = clamp(Math.round(num(el.value, 1)), 1, 5); save(); render(); }
@@ -1622,12 +1664,23 @@ document.addEventListener('submit', e => {
     const dueDate = isDate(due) ? due : today();
     const start = fd.get('startDate');
     const startDate = isDate(start) && start <= dueDate ? start : dueDate;
+    // 校验：计划视图里任务日期需落在所属阶段范围内
+    if (form.dataset.kind === 'plan') {
+      if (phase.startDate && startDate < phase.startDate) { toast('任务开始日期不能早于阶段开始（' + shortDate(phase.startDate) + '）'); return; }
+      if (phase.endDate && dueDate > phase.endDate) { toast('任务截止日期不能晚于阶段结束（' + shortDate(phase.endDate) + '）'); return; }
+    }
     state.tasks.push({
       id: uid(), goalId: goal.id, phaseId, title, type,
       estimate: clamp(Math.round(num(fd.get('estimate'), 30)), 0, 600),
       startDate, dueDate, status: 'todo', doneAt: null, note: '', logs: [], workedSeconds: 0
     });
-    save(); render(); toast('任务已添加');
+    save();
+    // 新增任务若不在当前「本周」筛选范围内，自动切到「全部」，避免任务"消失"的错觉
+    if (planFilter === 'week') {
+      const ws = mondayOf(today()), we = addDays(ws, 6);
+      if (!(startDate <= we && dueDate >= ws)) planFilter = 'all';
+    }
+    render(); toast('任务已添加');
   } else if (kind === 'add-skill') {
     const name = str(fd.get('name'));
     if (!name) return;
