@@ -66,8 +66,8 @@
       "desc": "定目标、拆阶段、每日打卡、任务计时与周复盘：纯静态单文件，数据只存在本机浏览器，支持 JSON 备份。",
       "icon": "SD",
       "entry": "./tools/study-desk/index.html",
-      "version": "1.2.0",
-      "size": "约 111 KB",
+      "version": "1.2.1",
+      "size": "约 112 KB",
       "tags": [
         "学习",
         "计划",

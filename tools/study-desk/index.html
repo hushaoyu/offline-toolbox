@@ -420,13 +420,29 @@ function normalizeState(data) {
     startDate: isDate(p.startDate) ? p.startDate : '', endDate: isDate(p.endDate) ? p.endDate : '',
     outcome: str(p.outcome)
   })).filter(p => p.title).slice(0, 60);
-  s.tasks = (Array.isArray(data.tasks) ? data.tasks : []).map(t => ({
-    id: str(t.id) || uid(), goalId: str(t.goalId) || null, phaseId: t.phaseId ? str(t.phaseId) : null, title: str(t.title),
-    type: TYPES[t.type] ? t.type : 'study', estimate: clamp(Math.round(num(t.estimate, 0)), 0, 1440),
-    dueDate: isDate(t.dueDate) ? t.dueDate : '',
-    status: ['todo', 'done', 'skipped'].includes(t.status) ? t.status : 'todo',
-    doneAt: isDate(t.doneAt) ? t.doneAt : null, note: str(t.note)
-  })).filter(t => t.title).slice(0, 1000);
+  s.tasks = (Array.isArray(data.tasks) ? data.tasks : []).map(t => {
+    // 同一天的日志合并：外部导入可能带重复日期
+    const logMap = new Map();
+    (Array.isArray(t.logs) ? t.logs : []).forEach(l => {
+      if (!isDate(l.date)) return;
+      const cur = logMap.get(l.date) || { date: l.date, seconds: 0, applied: 0 };
+      cur.seconds += clamp(Math.round(num(l.seconds, 0)), 0, 86400);
+      cur.applied += clamp(Math.round(num(l.applied, 0)), 0, 1440);
+      logMap.set(l.date, cur);
+    });
+    const logs = [...logMap.values()].filter(l => l.seconds > 0).sort((a, b) => a.date.localeCompare(b.date));
+    const dueDate = isDate(t.dueDate) ? t.dueDate : '';
+    let startDate = isDate(t.startDate) ? t.startDate : '';
+    if (startDate && dueDate && startDate > dueDate) startDate = dueDate;
+    return {
+      id: str(t.id) || uid(), goalId: str(t.goalId) || null, phaseId: t.phaseId ? str(t.phaseId) : null, title: str(t.title),
+      type: TYPES[t.type] ? t.type : 'study', estimate: clamp(Math.round(num(t.estimate, 0)), 0, 1440),
+      startDate, dueDate,
+      status: ['todo', 'done', 'skipped'].includes(t.status) ? t.status : 'todo',
+      doneAt: isDate(t.doneAt) ? t.doneAt : null, note: str(t.note),
+      logs, workedSeconds: logs.reduce((n, l) => n + l.seconds, 0)
+    };
+  }).filter(t => t.title).slice(0, 1000);
   // 旧数据（v1）没有 goalId：任务挂在活跃目标下；phase 已带 goalId，优先跟随阶段。
   const phaseGoal = new Map(s.phases.map(p => [p.id, p.goalId]));
   s.tasks.forEach(t => {
@@ -499,7 +515,7 @@ function tGoal(topic, outcome, deadline, motivation) {
   return g;
 }
 function tPhase(goalId, title, startDate, endDate, outcome) { return { id: uid(), goalId, title, startDate, endDate, outcome }; }
-function tTask(phaseId, title, type, estimate, dueDate, goalId) { return { id: uid(), goalId: goalId || null, phaseId, title, type, estimate, dueDate, status: 'todo', doneAt: null, note: '' }; }
+function tTask(phaseId, title, type, estimate, dueDate, goalId) { return { id: uid(), goalId: goalId || null, phaseId, title, type, estimate, startDate: dueDate, dueDate, status: 'todo', doneAt: null, note: '', logs: [], workedSeconds: 0 }; }
 function tSkill(name, current, target, evidence) { return { id: uid(), name, current, target, evidence }; }
 
 function buildTemplate(id) {
@@ -895,7 +911,10 @@ function quickAddForm(kind) {
     '<input type="text" name="title" maxlength="80" placeholder="输入任务标题，如：整理 RAG 链路笔记" required aria-label="任务标题">' +
     '<select name="type" aria-label="任务类型">' + typeOptions('study') + '</select>' +
     '<span class="num-field"><input type="number" name="estimate" min="0" max="600" step="5" value="30" aria-label="预计分钟"><span class="unit">分钟</span></span>' +
-    (isPlan ? '<input type="date" name="dueDate" value="' + today() + '" aria-label="截止日期">' : '<input type="hidden" name="dueDate" value="' + today() + '">') +
+    (isPlan
+      ? '<input type="date" name="startDate" value="' + today() + '" aria-label="开始日期" title="开始日期">' +
+        '<input type="date" name="dueDate" value="' + today() + '" aria-label="截止日期" title="截止日期">'
+      : '<input type="hidden" name="startDate" value="' + today() + '"><input type="hidden" name="dueDate" value="' + today() + '">') +
     '<select name="phaseId" required aria-label="所属阶段">' + phaseOptions(ph ? ph.id : '', false, goal.id) + '</select>' +
     '<button type="submit" class="btn btn-primary">添加</button></form>';
 }
