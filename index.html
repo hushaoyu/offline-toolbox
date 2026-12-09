@@ -299,14 +299,17 @@
     background: var(--accent-soft); color: var(--accent);
     font: 700 9px var(--mono);
   }
-  .doc-row-body { flex: 1 1 auto; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-  .doc-row-title { font-size: 12.5px; font-weight: 500; color: var(--text); white-space: nowrap; }
+  .doc-row-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+  .doc-row-title {
+    font-size: 12.5px; font-weight: 500; color: var(--text);
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .doc-row-desc {
     flex: 1 1 auto; font-size: 11.5px; color: var(--muted);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .doc-row-path { font: 10px var(--mono); color: var(--faint); white-space: nowrap; }
-  .doc-row .actions { margin-top: 0; }
+  .doc-row .actions { margin-top: 0; flex: 0 0 auto; }
   .doc-row .primary { min-height: 26px; padding: 4px 10px; flex: 0 0 auto; white-space: nowrap; }
   .doc-more-toggle {
     width: 100%; min-height: 32px; padding: 6px 18px;
@@ -342,9 +345,10 @@
     padding: 0 18px; background: var(--panel); border-bottom: 1px solid var(--border);
   }
   .toolbar .back {
-    display: inline-flex; align-items: center; gap: 7px; min-height: 34px;
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; min-height: 34px;
     padding: 6px 11px; border: 1px solid var(--border-strong); border-radius: 7px;
     background: transparent; color: var(--muted); font-size: 12px; cursor: pointer;
+    white-space: nowrap;
   }
   .toolbar .back:hover { color: var(--text); border-color: var(--muted); }
   .toolbar .back .arrow { font: 14px var(--mono); color: var(--accent); }

@@ -97,6 +97,8 @@ python -m http.server 8765
 
 清单、图标、SW 全部使用相对路径，放在仓库子路径下无需改配置。
 
+> **不要删除根目录的 `.nojekyll`。** GitHub Pages 检测到 Jekyll 配置时会用 Jekyll 重建站点：它会把 `docs/**/*.md` 渲染成 HTML，导致 registry 里登记的 `.md` 路径 404；75+ 篇文档还会让构建极慢甚至失败，线上一直停留在旧版本（表现为手机端“检查更新”永远显示旧版本号）。`.nojekyll` 让 Pages 原样发布静态文件，是本项目正常更新的前提。
+
 ## 新增工具
 
 1. 新建目录 `tools/<id>/index.html`，独立实现，不需要引入壳的代码
