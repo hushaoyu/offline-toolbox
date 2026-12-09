@@ -867,7 +867,7 @@ function renderTask(task, opts) {
   const t = today(), done = task.status === 'done', skipped = task.status === 'skipped';
   const overdue = !done && !skipped && task.dueDate && task.dueDate < t;
   const days = task.dueDate ? diffDays(t, task.dueDate) : null;
-  const dueText = !task.dueDate ? '未设截止' : days < 0 ? '逾期 ' + (-days) + ' 天' : days === 0 ? '今天到期' : days + ' 天后';
+  const dueText = !task.dueDate ? '未设截止' : '截止 ' + task.dueDate + (days < 0 ? '（逾期 ' + (-days) + ' 天）' : days === 0 ? '（今天到期）' : '（' + days + ' 天后）');
   const phase = state.phases.find(p => p.id === task.phaseId);
   const goal = opts.showGoal ? goalById(task.goalId) : null;
   const worked = taskWorkedSeconds(task);
@@ -877,7 +877,7 @@ function renderTask(task, opts) {
     const dayNo = clamp(diffDays(task.startDate, t) + 1, 1, total);
     rangeText = done ? '共 ' + total + ' 天' : '第 ' + dayNo + '/' + total + ' 天';
   }
-  const startText = task.startDate ? '开始 ' + shortDate(task.startDate) : '';
+  const startText = task.startDate ? '开始 ' + task.startDate : '';
   const meta = [startText, dueText, rangeText, worked ? '已计时 ' + fmtMinutes(Math.round(worked / 60)) : '', task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : '', goal ? '目标：' + goal.topic : ''].filter(Boolean).join(' · ');
   const running = !!(state.timer && state.timer.taskId === task.id);
   let actions = '';
