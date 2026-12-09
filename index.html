@@ -252,7 +252,25 @@
   }
   .doc-group.is-collapsed .doc-group-caret { transform: rotate(-90deg); }
   .doc-group-head:hover .doc-group-title { color: var(--accent); }
-  .doc-group.is-collapsed .doc-list { display: none; }
+  .doc-group-body { display: flex; flex-direction: column; gap: 10px; }
+  .doc-group.is-collapsed .doc-group-body { display: none; }
+  .doc-category { display: flex; flex-direction: column; }
+  .doc-category-head {
+    display: flex; align-items: baseline; gap: 8px; width: 100%;
+    margin: 2px 0 4px; padding: 2px 0 2px 14px;
+    background: transparent; border: 0; color: inherit; font: inherit;
+    text-align: left; cursor: pointer;
+  }
+  .doc-category-caret {
+    width: 12px; flex: 0 0 auto; color: var(--faint);
+    font: 10px var(--mono); transition: transform .15s;
+  }
+  .doc-category.is-collapsed .doc-category-caret { transform: rotate(-90deg); }
+  .doc-category-head:hover .doc-category-title { color: var(--accent); }
+  .doc-category-title { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .doc-category-count { font: 10px var(--mono); color: var(--faint); }
+  .doc-category.is-collapsed .doc-list { display: none; }
+  .doc-category .doc-row { padding-left: 26px; }
   .doc-group-title { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
   .doc-group-count { font: 10px var(--mono); color: var(--faint); }
   .doc-list {
@@ -830,10 +848,11 @@
     documents.forEach(function (doc) {
       var key = doc.tool || '';
       if (!groupMap[key]) {
-        groupMap[key] = { name: docGroupName(doc), docs: [] };
+        groupMap[key] = { name: docGroupName(doc), docs: [], hasCategory: false };
         groups.push(groupMap[key]);
       }
       groupMap[key].docs.push(doc);
+      if (doc.category) groupMap[key].hasCategory = true;
     });
 
     var frag = document.createDocumentFragment();
@@ -863,12 +882,69 @@
         head.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
       });
 
-      var list = document.createElement('div');
-      list.className = 'doc-list';
-      group.docs.forEach(function (doc) { list.appendChild(makeDocRow(doc)); });
+      var body = document.createElement('div');
+      body.className = 'doc-group-body';
+
+      if (group.hasCategory) {
+        var categories = [];
+        var categoryMap = {};
+        group.docs.forEach(function (doc) {
+          var key = doc.category || '未分类';
+          if (!categoryMap[key]) {
+            categoryMap[key] = { name: key, docs: [] };
+            categories.push(categoryMap[key]);
+          }
+          categoryMap[key].docs.push(doc);
+        });
+        categories.sort(function (a, b) {
+          if (a.name === '未分类') return 1;
+          if (b.name === '未分类') return -1;
+          return 0;
+        });
+
+        categories.forEach(function (category) {
+          var cat = document.createElement('div');
+          cat.className = 'doc-category';
+
+          var catHead = document.createElement('button');
+          catHead.type = 'button';
+          catHead.className = 'doc-category-head';
+          catHead.setAttribute('aria-expanded', 'true');
+          var catCaret = document.createElement('span');
+          catCaret.className = 'doc-category-caret';
+          catCaret.setAttribute('aria-hidden', 'true');
+          catCaret.textContent = '▾';
+          var catTitle = document.createElement('span');
+          catTitle.className = 'doc-category-title';
+          catTitle.textContent = category.name;
+          var catCount = document.createElement('span');
+          catCount.className = 'doc-category-count';
+          catCount.textContent = category.docs.length + ' 篇';
+          catHead.appendChild(catCaret);
+          catHead.appendChild(catTitle);
+          catHead.appendChild(catCount);
+          catHead.addEventListener('click', function () {
+            var collapsed = cat.classList.toggle('is-collapsed');
+            catHead.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+          });
+
+          var catList = document.createElement('div');
+          catList.className = 'doc-list';
+          category.docs.forEach(function (doc) { catList.appendChild(makeDocRow(doc)); });
+
+          cat.appendChild(catHead);
+          cat.appendChild(catList);
+          body.appendChild(cat);
+        });
+      } else {
+        var list = document.createElement('div');
+        list.className = 'doc-list';
+        group.docs.forEach(function (doc) { list.appendChild(makeDocRow(doc)); });
+        body.appendChild(list);
+      }
 
       section.appendChild(head);
-      section.appendChild(list);
+      section.appendChild(body);
       frag.appendChild(section);
     });
 
