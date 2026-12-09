@@ -956,22 +956,23 @@
   }
 
   function render() {
+    var visibleTools = registry.filter(function (tool) { return !tool.hidden; });
     var owned = installed
       .map(function (item) { return findTool(item.id); })
-      .filter(Boolean);
+      .filter(function (tool) { return tool && !tool.hidden; });
     installedGrid.replaceChildren.apply(installedGrid, owned.map(makeCard));
     installedEmpty.hidden = owned.length > 0;
     installedCount.textContent = owned.length ? '（' + owned.length + '）' : '';
     installedMeta.textContent = owned.length;
     navInstalledCount.textContent = owned.length;
 
-    var rest = registry.filter(function (tool) {
+    var rest = visibleTools.filter(function (tool) {
       return !installed.some(function (item) { return item.id === tool.id; });
     });
     recommendGrid.replaceChildren.apply(recommendGrid, rest.map(makeCard));
     recommendMeta.textContent = rest.length;
     navRecommendCount.textContent = rest.length;
-    toolTotal.textContent = registry.length + ' TOOLS';
+    toolTotal.textContent = visibleTools.length + ' TOOLS';
     loadError.hidden = true;
     renderDocs();
   }
@@ -1109,7 +1110,7 @@
 
   function openTool(id) {
     var tool = findTool(id);
-    if (!tool) { location.hash = ''; return; }
+    if (!tool || tool.hidden) { location.hash = '#/docs'; return; }
     var params = [];
     if (tool.version) params.push('v=' + encodeURIComponent(tool.version));
     params.push('embed=1');
