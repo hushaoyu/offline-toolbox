@@ -5,18 +5,6 @@
 
 ---
 
-## 目录
-
-1. [两类状态的划分：客户端状态与服务端状态](#一两类状态的划分客户端状态与服务端状态)
-2. [TanStack Query 核心：QueryClient、useQuery 与两套状态机](#二tanstack-query-核心queryclientusequery-与两套状态机)
-3. [缓存失效模型：invalidate、setQueryData 与 refetch](#三缓存失效模型invalidate-setquerydata-与-refetch)
-4. [变更处理：useMutation 与乐观更新](#四变更处理usemutation-与乐观更新)
-5. [分页与无限加载](#五分页与无限加载)
-6. [SWR 对照与 RSC 时代的边界](#六swr-对照与-rsc-时代的边界)
-7. [面试可讲点](#面试可讲点)
-
----
-
 ## 一、两类状态的划分：客户端状态与服务端状态
 
 ### 1.1 定义：谁拥有这份数据
@@ -543,3 +531,4 @@ Server Component 里可以直接 `await` 数据，结果随 RSC payload 下发�
 - **问题**：两者都能缓存，容易凭感觉盲选，或在同一项目里混用两套。
 - **方案**：按功能完整度与体积取舍——SWR 轻量、选项式 API；Query 功能全、mutation 生命周期清晰。RSC 下把首屏取数交给服务端。
 - **取舍**：引入缓存库增加学习成本，但比自己维护一套缓存可靠得多；关键是只保留一份数据真相。
+

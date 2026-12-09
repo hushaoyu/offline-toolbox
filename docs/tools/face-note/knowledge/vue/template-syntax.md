@@ -5,17 +5,6 @@
 
 ---
 
-## 目录
-
-1. [条件渲染：v-if 与 v-show 的本质差异](#一条件渲染v-if-与-v-show-的本质差异)
-2. [v-model：从语法糖到组件契约](#二v-model从语法糖到组件契约)
-3. [列表渲染与 key：diff 中的身份标识](#三列表渲染与-keydiff-中的身份标识)
-4. [v-for 与 v-if 同标签：优先级陷阱](#四v-for-与-v-if-同标签优先级陷阱)
-5. [事件修饰符速查与编译产物](#五事件修饰符速查与编译产物)
-6. [面试可讲点](#面试可讲点)
-
----
-
 ## 一、条件渲染：v-if 与 v-show 的本质差异
 
 ### 1.1 一句话结论
@@ -472,3 +461,4 @@ _createElementVNode('div', { onClickCapture: log })
 - **问题**：`.passive` 为什么不能和 `.prevent` 共存，`.self` 为什么不是阻止冒泡，靠背 API 很容易记混。
 - **方案**：分两类看编译产物。`.stop/.prevent/.self` 是"调用前守卫"，编译成 `withModifiers(handler, [...])`；`.once/.passive/.capture` 是"注册时的浏览器选项"，编译进事件名后缀（`onClickOnce`），运行时 `parseName` 解析成 `addEventListener` 的 options。键盘修饰符走 `withKeys`。
 - **取舍**：守卫方式让逻辑清晰、可以在任何事件上叠加，但它发生在事件已经到达元素之后；`.passive` 这类选项能影响浏览器层面的滚动/默认行为，代价是与 `.prevent` 互斥，需要提前决定"到底要不要阻止默认行为"。
+

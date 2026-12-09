@@ -5,19 +5,6 @@
 
 ---
 
-## 目录
-
-1. [场景驱动：从动态组件到"缓存"的诉求](#一场景驱动从动态组件到缓存的诉求)
-2. [基本原理：一个"没有壳"的抽象组件](#二基本原理一个没有壳的抽象组件)
-3. [缓存 key 的生成规则](#三缓存-key-的生成规则)
-4. [LRU 淘汰：max 上限与最久未访问](#四lru-淘汰max-上限与最久未访问)
-5. [include / exclude 的匹配规则](#五include--exclude-的匹配规则)
-6. [生命周期差异：mounted、activated 与 unmounted](#六生命周期差异mountedactivated-与-unmounted)
-7. [与路由联动：meta.keepAlive 的工程写法](#七与路由联动metakeepalive-的工程写法)
-8. [面试可讲点](#面试可讲点)
-
----
-
 ## 一、场景驱动：从动态组件到"缓存"的诉求
 
 ### 1.1 动态组件：`<component :is>` 是"销毁再重建"
@@ -652,3 +639,4 @@ export const useTabsStore = defineStore('tabs', () => {
 
 > **更新日志**
 > - 2026-12-09: 首次发布，覆盖抽象组件与 vnode 缓存、key 生成、LRU 淘汰、include/exclude 匹配、生命周期时序与路由工程实践
+

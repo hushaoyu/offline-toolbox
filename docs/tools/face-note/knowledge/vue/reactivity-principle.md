@@ -5,20 +5,6 @@
 
 ---
 
-## 目录
-
-1. [从问题出发：为什么 Vue3 需要重写响应式？](#一从问题出发为什么-vue3-需要重写响应式)
-2. [Proxy vs Object.defineProperty：设计思想的飞跃](#二proxy-vs-objectdefineproperty设计思想的飞跃)
-3. [响应式核心：reactive 与 ref 的源码实现](#三响应式核心reactive-与-ref-的源码实现)
-4. [依赖收集：track 的完整流程](#四依赖收集track-的完整流程)
-5. [触发更新：trigger 的调度机制](#五触发更新trigger-的调度机制)
-6. [computed 与 watch 的实现原理](#六computed-与-watch-的实现原理)
-7. [面试视角：常见追问与回答层次](#七面试视角常见追问与回答层次)
-8. [最佳实践：Do's and Don'ts](#八最佳实践-dos-and-donts)
-9. [总结与知识图谱](#九总结与知识图谱)
-
----
-
 ## 一、从问题出发：为什么 Vue3 需要重写响应式？
 
 ### 1.1 Vue2 的响应式瓶颈

@@ -5,17 +5,6 @@
 
 ---
 
-## 目录
-
-1. [Options API 与 Composition API 的取舍](#一optionsapi与compositionapi的取舍)
-2. [响应式基础：ref 与 reactive](#二响应式基础ref与reactive)
-3. [派生与侦听：computed 与 watch](#三派生与侦听computed与watch)
-4. [生命周期对照与 setup 的执行时机](#四生命周期对照与setup的执行时机)
-5. [逻辑复用实战：从 mixin 到 composable](#五逻辑复用实战从mixin到composable)
-6. [面试可讲点](#面试可讲点)
-
----
-
 ## 一、Options API 与 Composition API 的取舍
 
 ### 1.1 问题：Options API 在复杂组件里会"散架"
@@ -648,3 +637,4 @@ run(); // 手动触发；也可以配合 watch 或 onMounted
 **6. watch 侦听对象时新旧值为什么一样？**
 → 方案：侦听对象/数组时新旧值是同一引用，深度修改不会产生新对象，所以回调里两者恒等；需要差异对比时先用 getter 返回浅拷贝快照 `() => ({ ...form })`，再开 `deep: true`。
 → 取舍：快照能拿到旧值但会多一次浅拷贝开销；大对象可精确侦听具体字段（`() => form.status`）替代 `deep`，既省性能又不丢语义。
+

@@ -5,20 +5,6 @@
 
 ---
 
-## 目录
-
-1. [响应式原理：从 Object.defineProperty 到 Proxy](#一响应式原理从-objectdefineproperty-到-proxy)
-2. [API 设计：Options API vs Composition API](#二api-设计options-api-vs-composition-api)
-3. [性能优化：编译时优化与运行时优化](#三性能优化编译时优化与运行时优化)
-4. [工程架构：模块系统与打包优化](#四工程架构模块系统与打包优化)
-5. [生命周期：钩子函数的变化](#五生命周期钩子函数的变化)
-6. [状态管理：Vuex vs Pinia](#六状态管理vuex-vs-pinia)
-7. [模板语法：新特性与增强](#七模板语法新特性与增强)
-8. [迁移指南：从 Vue2 到 Vue3 的最佳实践](#八迁移指南从-vue2-到-vue3-的最佳实践)
-9. [面试视角：常见追问与回答层次](#九面试视角常见追问与回答层次)
-
----
-
 ## 一、响应式原理：从 Object.defineProperty 到 Proxy
 
 ### 1.1 Vue2 的响应式实现

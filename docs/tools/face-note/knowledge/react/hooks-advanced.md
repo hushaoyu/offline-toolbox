@@ -5,18 +5,6 @@
 
 ---
 
-## 目录
-
-1. [记忆化三兄弟：useMemo、useCallback 与 React.memo](#一记忆化三兄弟usememousecallback-与-reactmemo)
-2. [useRef：DOM 引用与可变容器](#二userefdom-引用与可变容器)
-3. [受控组件与非受控组件](#三受控组件与非受控组件)
-4. [useReducer：状态逻辑的收敛](#四usereducer状态逻辑的收敛)
-5. [useTransition 与 useDeferredValue 的定位](#五usetransition-与-usedeferredvalue-的定位)
-6. [自定义 Hooks 的设计与实战](#六自定义-hooks-的设计与实战)
-7. [面试可讲点](#面试可讲点)
-
----
-
 ## 一、记忆化三兄弟：useMemo、useCallback 与 React.memo
 
 ### 1.1 三个 API 各自缓存什么
@@ -640,3 +628,4 @@ function SearchBox() {
 - **问题**：`useState` 也能管理复杂状态，为什么还要 `useReducer`？
 - **方案**：多字段联动、下一步状态依赖上一步、更新规则需要集中管理或单测时选 `useReducer`；配合 Context 时把 state 与 dispatch 拆开，利用 dispatch 引用稳定的特性减少重渲染。
 - **取舍**：reducer 把变更收敛成可测试的纯函数，但样板代码更多；简单独立的值用 `useState` 更直接，强行上 reducer 只会增加阅读成本。
+

@@ -5,23 +5,6 @@
 
 ---
 
-## 目录
-
-1. [从问题出发：为什么选择 Node.js？](#一从问题出发为什么选择-nodejs)
-2. [核心能力：事件驱动与非阻塞 I/O](#二核心能力事件驱动与非阻塞-io)
-3. [事件循环：Node.js 的心脏](#三事件循环nodejs-的心脏)
-4. [异步编程：回调、Promise、Async/Await](#四异步编程回调promiseasyncawait)
-5. [核心模块：HTTP、File、Stream](#五核心模块httpfilestream)
-6. [进程管理：Cluster 与多进程](#六进程管理cluster-与多进程)
-7. [数据库操作：MongoDB、Redis、MySQL](#七数据库操作mongodbredismysql)
-8. [实时通信：WebSocket 与 Socket.io](#八实时通信websocket-与-socketio)
-9. [生产级架构：微服务与 API 网关](#九生产级架构微服务与-api-网关)
-10. [性能优化：缓存、负载均衡、监控](#十性能优化缓存负载均衡监控)
-11. [面试视角：常见追问与回答层次](#十一面试视角常见追问与回答层次)
-12. [总结与知识图谱](#十二总结与知识图谱)
-
----
-
 ## 一、从问题出发：为什么选择 Node.js？
 
 ### 1.1 传统后端开发的问题

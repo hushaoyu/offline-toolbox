@@ -6,18 +6,6 @@
 
 ---
 
-## 目录
-
-1. [状态管理的定位：跨组件共享的单一数据源](#一状态管理的定位跨组件共享的单一数据源)
-2. [Pinia vs Vuex：去掉 mutation 之后](#二pinia-vs-vuex去掉-mutation-之后)
-3. [核心 API：defineStore、storeToRefs 与 $patch](#三核心-apidefinestorestoretorefs-与-patch)
-4. [源码浅析：activePinia、闭包缓存与 reactive](#四源码浅析activepinia闭包缓存与-reactive)
-5. [工程实践：持久化、SSR 与 devtools](#五工程实践持久化ssr-与-devtools)
-6. [选型建议：什么时候仍然需要 Vuex](#六选型建议什么时候仍然需要-vuex)
-7. [面试可讲点](#面试可讲点)
-
----
-
 ## 一、状态管理的定位：跨组件共享的单一数据源
 
 ### 1.1 它解决的是"共享"，不是"存储"
@@ -601,3 +589,4 @@ devtools 里值得关注的三个信息：`$id` 是否与文件名一致（便�
 
 6. **问：模块化（多 store）怎么组织？**
    方案：一个业务域一个文件、一个 `$id`，需要别的域时在 store 定义内部或 action 内调用 `useOtherStore()`。取舍：扁平结构消除命名空间与类型断链，但 store 之间的隐式依赖需要靠目录约定与依赖图来管理，避免演化成"互相引用的意大利面"。
+

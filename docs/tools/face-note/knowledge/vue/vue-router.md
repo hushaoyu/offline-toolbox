@@ -5,18 +5,6 @@
 
 ---
 
-## 目录
-
-1. [三种路由模式：hash、history 与 memory](#一三种路由模式hashhistory-与-memory)
-2. [路由匹配原理：从 routes 数组到 matcher](#二路由匹配原理从-routes-数组到-matcher)
-3. [导航解析流程：守卫链的完整顺序](#三导航解析流程守卫链的完整顺序)
-4. [权限控制实战：登录态与动态路由](#四权限控制实战登录态与动态路由)
-5. [路由懒加载：chunk 拆分与预取](#五路由懒加载chunk-拆分与预取)
-6. [四个高频坑与正确写法](#六四个高频坑与正确写法)
-7. [面试可讲点](#面试可讲点)
-
----
-
 ## 一、三种路由模式：hash、history 与 memory
 
 ### 1.1 hash 模式：井号之后的"法外之地"
@@ -752,4 +740,5 @@ const router = createRouter({
 - **问题**：`router.push({ path, params })` 跳转正常，刷新后详情页变空白；加了 `<KeepAlive><RouterView /></KeepAlive>` 后所有页面共用一份缓存。
 - **方案**：params 只有声明在 path 里（`/user/:id`）才会写进 URL，否则只存在内存，刷新即丢失；修复方式是改 path、改 query 或用 `props: true` 解耦。keep-alive 必须通过 `RouterView` 的 `v-slot` 拿到 `Component`，再用 `:key="route.name"` 控制缓存粒度、`:include` 白名单配合 `defineOptions({ name })`。
 - **取舍**：path 参数语义清晰、可分享，但会改变路由层级；query 更灵活但类型都是字符串；keep-alive 保留状态与滚动位置，代价是内存常驻与"数据不刷新"，适合列表/表单页，不适合强实时页面。
+
 

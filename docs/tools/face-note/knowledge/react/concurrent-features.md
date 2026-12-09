@@ -5,18 +5,6 @@
 
 ---
 
-## 目录
-
-1. [并发动机：从阻塞主线程到可中断渲染](#一并发动机从阻塞主线程到可中断渲染)
-2. [自动批处理：合并边界从事件扩展到所有回调](#二自动批处理合并边界从事件扩展到所有回调)
-3. [useTransition：给更新贴上「非紧急」标签](#三usetransition给更新贴上非紧急标签)
-4. [useDeferredValue：延迟一个值而不是更新函数](#四usedeferredvalue延迟一个值而不是更新函数)
-5. [Suspense：代码分割、数据获取与保持旧内容](#五suspense代码分割数据获取与保持旧内容)
-6. [React 19：Actions、useOptimistic 与 RSC 边界](#六react-19actionsuseoptimistic-与-rsc-边界)
-7. [面试可讲点](#面试可讲点)
-
----
-
 ## 一、并发动机：从阻塞主线程到可中断渲染
 
 ### 1.1 掉帧的本质是一个长任务占满主线程
@@ -556,3 +544,4 @@ export default function CommentBox({ comments, addComment }) {
 - **问题**：记住了 API，却不知道在业务里该给谁降级。
 - **方案**：先做「紧急 vs 非紧急」的优先级分层——用户直接操作、必须立即可见的状态走紧急 lane；由它派生、可以稍后出现的渲染走 transition/deferred。再把 Suspense 边界按用户注意力区块切分。
 - **取舍**：分层越清晰，交互越跟手，但代码需要显式区分更新入口；把所有更新都包 transition 等于没有优先级，反而制造输入回退的 bug。
+

@@ -5,19 +5,6 @@
 
 ---
 
-## 目录
-
-1. [什么是 Mixins：代码复用的传统方案](#一什么是-mixins代码复用的传统方案)
-2. [Mixins 的基本用法与示例](#二mixins-的基本用法与示例)
-3. [Mixins 的问题：为什么需要替代方案](#三mixins-的问题为什么需要替代方案)
-4. [Composition API：Composables 的崛起](#四composition-apicomposables-的崛起)
-5. [Mixins vs Composables：全面对比](#五mixins-vs-composables全面对比)
-6. [从 Mixins 迁移到 Composables](#六从-mixins-迁移到-composables)
-7. [Mixins 的现代应用场景](#七mixins-的现代应用场景)
-8. [面试视角：常见追问与回答层次](#八面试视角常见追问与回答层次)
-
----
-
 ## 一、什么是 Mixins：代码复用的传统方案
 
 ### 1.1 Mixins 的定义
