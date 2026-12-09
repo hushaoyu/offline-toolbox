@@ -168,7 +168,12 @@
   .task-check svg { width: 13px; height: 13px; }
   .task.is-done .task-check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .task-body { flex: 1 1 auto; min-width: 0; }
-  .task-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+  .task-actions { display: flex; align-items: center; gap: 2px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+  .task.is-running { background: var(--accent-soft); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+  .task.is-running .task-title { color: var(--accent); }
+  .timer-live { font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .mini-btn.timer-btn { color: var(--accent); font-weight: 600; }
+  .mini-btn.timer-stop:hover { color: var(--warning); background: rgba(245, 184, 73, .1); }
   .task-title { font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
   .task.is-done .task-title { color: var(--muted); text-decoration: line-through; }
   .task-meta { font-size: 11.5px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
@@ -386,7 +391,8 @@ function emptyState() {
     schemaVersion: SCHEMA_VERSION,
     profile: { weeklyMinutesTarget: 480, weekStartsOn: 1, theme: 'auto', lastExportAt: null },
     goals: [], activeGoalId: null,
-    phases: [], tasks: [], checkins: [], skills: [], reviews: []
+    phases: [], tasks: [], checkins: [], skills: [], reviews: [],
+    timer: null
   };
 }
 
@@ -432,6 +438,10 @@ function normalizeState(data) {
   s.phases = s.phases.filter(p => goalIds.has(p.goalId));
   s.tasks = s.tasks.filter(t => t.goalId && goalIds.has(t.goalId));
   s.tasks.forEach(t => { if (!t.phaseId || !s.phases.some(p => p.id === t.phaseId)) t.phaseId = null; });
+  const timer = data.timer && typeof data.timer === 'object'
+    ? { taskId: str(data.timer.taskId), startedAt: Math.round(num(data.timer.startedAt, 0)) }
+    : null;
+  s.timer = timer && timer.taskId && timer.startedAt > 0 && s.tasks.some(t => t.id === timer.taskId) ? timer : null;
   s.checkins = (Array.isArray(data.checkins) ? data.checkins : []).map(c => ({
     date: isDate(c.date) ? c.date : '', minutes: clamp(Math.round(num(c.minutes, 0)), 0, 1440),
     note: str(c.note).slice(0, 140), taskIds: Array.isArray(c.taskIds) ? c.taskIds.map(String) : []
@@ -629,31 +639,113 @@ function activePhase() {
 }
 function todayTaskList() {
   const t = today(), ids = new Set(liveGoals().map(g => g.id));
-  return state.tasks.filter(x => ids.has(x.goalId) && x.status !== 'skipped' && x.dueDate && x.dueDate <= t);
+  return state.tasks.filter(x => {
+    if (!ids.has(x.goalId) || x.status === 'skipped') return false;
+    if (x.status === 'done') return x.doneAt === t;
+    return !!taskStart(x) && taskStart(x) <= t;
+  });
 }
 function findTask(id) { return state.tasks.find(t => t.id === id) || null; }
 function findSkill(id) { return state.skills.find(s => s.id === id) || null; }
+function taskStart(t) { return t.startDate || t.dueDate || ''; }
+function taskWorkedSeconds(t) { return (t.logs || []).reduce((n, l) => n + l.seconds, 0); }
+function fmtClock(seconds) {
+  const sec = Math.max(0, Math.floor(num(seconds, 0)));
+  return pad(Math.floor(sec / 3600)) + ':' + pad(Math.floor(sec % 3600 / 60)) + ':' + pad(sec % 60);
+}
+function splitByDay(startMs, endMs) {
+  const out = [];
+  let cursor = startMs;
+  while (cursor < endMs) {
+    const d = new Date(cursor);
+    const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+    const stop = Math.min(endMs, next);
+    const seconds = Math.round((stop - cursor) / 1000);
+    if (seconds > 0) out.push({ date: fmtDate(d), seconds });
+    cursor = stop;
+  }
+  return out;
+}
+function addTaskSession(task, startMs, endMs) {
+  if (!task || !(endMs > startMs)) return;
+  task.logs = task.logs || [];
+  splitByDay(startMs, endMs).forEach(chunk => {
+    let log = task.logs.find(l => l.date === chunk.date);
+    if (!log) { log = { date: chunk.date, seconds: 0, applied: 0 }; task.logs.push(log); }
+    log.seconds += chunk.seconds;
+    const minutes = Math.floor(log.seconds / 60);
+    const delta = minutes - (log.applied || 0);
+    if (delta) {
+      const c = ensureCheckin(chunk.date);
+      c.minutes = clamp(c.minutes + delta, 0, 1440);
+      log.applied = minutes;
+      if (!(c.taskIds || []).includes(task.id)) { c.taskIds = c.taskIds || []; c.taskIds.push(task.id); }
+    }
+  });
+  task.logs = task.logs.filter(l => l.seconds > 0).sort((a, b) => a.date.localeCompare(b.date));
+  task.workedSeconds = taskWorkedSeconds(task);
+}
+function pauseTimer(silent) {
+  if (!state.timer) return false;
+  const task = findTask(state.timer.taskId);
+  const startedAt = state.timer.startedAt;
+  state.timer = null;
+  if (task) addTaskSession(task, startedAt, Date.now());
+  save();
+  if (!silent) toast('已暂停，实际用时已计入打卡');
+  return true;
+}
+function startTimer(task) {
+  if (!task || task.status === 'done') return;
+  if (state.timer && state.timer.taskId === task.id) return;
+  if (state.timer) pauseTimer(true);
+  state.timer = { taskId: task.id, startedAt: Date.now() };
+  save(); render(); toast('开始计时：' + task.title);
+}
+function finishTask(task) {
+  if (!task) return;
+  if (state.timer && state.timer.taskId === task.id) pauseTimer(true);
+  task.status = 'done';
+  task.doneAt = today();
+  if (!taskWorkedSeconds(task)) {
+    const c = ensureCheckin(today());
+    if (!(c.taskIds || []).includes(task.id)) { c.taskIds = c.taskIds || []; c.taskIds.push(task.id); c.minutes += task.estimate; }
+  }
+  save(); render();
+  toast('任务已结束，累计用时 ' + fmtMinutes(Math.round(taskWorkedSeconds(task) / 60)));
+}
 function toggleTaskDone(task) {
+  if (state.timer && state.timer.taskId === task.id) pauseTimer(true);
   if (task.status === 'done') {
-    const date = task.doneAt || today();
-    const c = getCheckin(date);
-    if (c) {
-      c.taskIds = (c.taskIds || []).filter(id => id !== task.id);
-      c.minutes = Math.max(0, c.minutes - task.estimate);
-      cleanupCheckin(date);
+    const hasLogs = (task.logs || []).length > 0;
+    if (!hasLogs) {
+      const date = task.doneAt || today();
+      const c = getCheckin(date);
+      if (c) {
+        c.taskIds = (c.taskIds || []).filter(id => id !== task.id);
+        c.minutes = Math.max(0, c.minutes - task.estimate);
+        cleanupCheckin(date);
+      }
     }
     task.status = 'todo'; task.doneAt = null;
   } else {
     task.status = 'done'; task.doneAt = today();
-    const c = ensureCheckin(today());
-    if (!(c.taskIds || []).includes(task.id)) { c.taskIds = c.taskIds || []; c.taskIds.push(task.id); c.minutes += task.estimate; }
+    if (!taskWorkedSeconds(task)) {
+      const c = ensureCheckin(today());
+      if (!(c.taskIds || []).includes(task.id)) { c.taskIds = c.taskIds || []; c.taskIds.push(task.id); c.minutes += task.estimate; }
+    }
   }
   save(); render();
 }
 function removeTask(taskId) {
   const task = findTask(taskId);
   if (!task) return;
-  if (task.status === 'done' && task.doneAt) {
+  if (state.timer && state.timer.taskId === taskId) pauseTimer(true);
+  (task.logs || []).forEach(log => {
+    const c = getCheckin(log.date);
+    if (c) { c.minutes = Math.max(0, c.minutes - (log.applied || 0)); cleanupCheckin(log.date); }
+  });
+  if (task.status === 'done' && task.doneAt && !(task.logs || []).length) {
     const c = getCheckin(task.doneAt);
     if (c) {
       c.taskIds = (c.taskIds || []).filter(id => id !== taskId);
@@ -760,17 +852,38 @@ function renderTask(task, opts) {
   const dueText = !task.dueDate ? '未设截止' : days < 0 ? '逾期 ' + (-days) + ' 天' : days === 0 ? '今天到期' : days + ' 天后';
   const phase = state.phases.find(p => p.id === task.phaseId);
   const goal = opts.showGoal ? goalById(task.goalId) : null;
-  const meta = [dueText, task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : '', goal ? '目标：' + goal.topic : ''].filter(Boolean).join(' · ');
+  const worked = taskWorkedSeconds(task);
+  let rangeText = '';
+  if (task.startDate && task.dueDate && task.startDate !== task.dueDate) {
+    const total = diffDays(task.startDate, task.dueDate) + 1;
+    const dayNo = clamp(diffDays(task.startDate, t) + 1, 1, total);
+    rangeText = done ? '共 ' + total + ' 天' : '第 ' + dayNo + '/' + total + ' 天';
+  }
+  const meta = [dueText, rangeText, worked ? '已计时 ' + fmtMinutes(Math.round(worked / 60)) : '', task.estimate ? '预计 ' + fmtMinutes(task.estimate) : '', phase ? phase.title : '', goal ? '目标：' + goal.topic : ''].filter(Boolean).join(' · ');
+  const running = !!(state.timer && state.timer.taskId === task.id);
   let actions = '';
+  if (opts.showTimer && !done && !skipped) {
+    if (running) {
+      const live = worked + Math.floor((Date.now() - state.timer.startedAt) / 1000);
+      actions += '<span class="timer-live mono" data-live-elapsed>' + fmtClock(live) + '</span>' +
+        '<button type="button" class="mini-btn timer-btn" data-action="pause-task" data-id="' + esc(task.id) + '" aria-label="暂停计时：' + esc(task.title) + '">暂停</button>' +
+        '<button type="button" class="mini-btn timer-stop" data-action="finish-task" data-id="' + esc(task.id) + '" aria-label="结束任务并记为完成：' + esc(task.title) + '">结束</button>';
+    } else if (worked) {
+      actions += '<button type="button" class="mini-btn timer-btn" data-action="start-task" data-id="' + esc(task.id) + '" aria-label="继续计时：' + esc(task.title) + '">继续</button>' +
+        '<button type="button" class="mini-btn timer-stop" data-action="finish-task" data-id="' + esc(task.id) + '" aria-label="结束任务并记为完成：' + esc(task.title) + '">结束</button>';
+    } else {
+      actions += '<button type="button" class="mini-btn timer-btn" data-action="start-task" data-id="' + esc(task.id) + '" aria-label="开始计时：' + esc(task.title) + '">开始</button>';
+    }
+  }
   if (skipped) actions += '<button type="button" class="mini-btn" data-action="restore-task" data-id="' + esc(task.id) + '">恢复</button>';
   else if (opts.showSkip && !done) actions += '<button type="button" class="mini-btn" data-action="skip-task" data-id="' + esc(task.id) + '" aria-label="跳过：' + esc(task.title) + '">跳过</button>';
   if (overdue && opts.showPostpone) actions += '<button type="button" class="mini-btn" data-action="postpone-task" data-id="' + esc(task.id) + '">顺延</button>';
   if (opts.showEdit && !skipped) actions += '<button type="button" class="mini-btn" data-action="edit-task" data-id="' + esc(task.id) + '" aria-label="编辑任务：' + esc(task.title) + '">编辑</button>';
   if (opts.showDelete) actions += '<button type="button" class="mini-btn danger" data-action="delete-task" data-id="' + esc(task.id) + '" aria-label="删除任务：' + esc(task.title) + '">删除</button>';
-  return '<div class="task ' + (done ? 'is-done ' : '') + (overdue ? 'is-overdue' : '') + '">' +
+  return '<div class="task ' + (done ? 'is-done ' : '') + (overdue ? 'is-overdue ' : '') + (running ? 'is-running' : '') + '">' +
     '<button type="button" class="task-check" data-action="toggle-task" data-id="' + esc(task.id) + '" aria-pressed="' + done + '" aria-label="' + (done ? '取消完成：' : '标记完成：') + esc(task.title) + '">' + CHECK + '</button>' +
     '<div class="task-body"><div class="task-title">' + esc(task.title) + '<span class="tag tag-' + task.type + '">' + TYPES[task.type] + '</span>' +
-    (skipped ? '<span class="tag tag-reading">已跳过</span>' : '') + '</div><div class="task-meta">' + esc(meta) + '</div></div>' +
+    (skipped ? '<span class="tag tag-reading">已跳过</span>' : '') + (running ? '<span class="tag tag-active">计时中</span>' : '') + '</div><div class="task-meta">' + esc(meta) + '</div></div>' +
     (actions ? '<div class="task-actions">' + actions + '</div>' : '') + '</div>';
 }
 function quickAddForm(kind) {
@@ -795,14 +908,14 @@ function viewToday() {
   const phase = nextPhaseDeadline(), left = phase ? diffDays(t, phase.endDate) : null;
   const tasks = todayTaskList();
   const pending = tasks.filter(x => x.status === 'todo');
-  const overdue = pending.filter(x => x.dueDate < t);
-  const dueToday = pending.filter(x => x.dueDate === t);
+  const overdue = pending.filter(x => x.dueDate && x.dueDate < t);
+  const active = pending.filter(x => !(x.dueDate && x.dueDate < t));
   const doneToday = tasks.filter(x => x.status === 'done' && x.doneAt === t);
   let taskHtml = '';
-  if (overdue.length) taskHtml += '<div class="group-label">逾期 · 建议先处理</div>' + overdue.map(x => renderTask(x, { showSkip: true, showPostpone: true, showGoal: true })).join('');
-  if (dueToday.length) taskHtml += '<div class="group-label">今天到期</div>' + dueToday.map(x => renderTask(x, { showSkip: true, showGoal: true })).join('');
+  if (overdue.length) taskHtml += '<div class="group-label">逾期 · 建议先处理</div>' + overdue.map(x => renderTask(x, { showSkip: true, showPostpone: true, showGoal: true, showTimer: true })).join('');
+  if (active.length) taskHtml += '<div class="group-label">今天进行</div>' + active.map(x => renderTask(x, { showSkip: true, showGoal: true, showTimer: true })).join('');
   if (doneToday.length) taskHtml += '<div class="group-label">今天已完成 ' + doneToday.length + '</div>' + doneToday.map(x => renderTask(x, { showGoal: true })).join('');
-  if (!taskHtml) taskHtml = '<div class="empty">今天没有到期任务。<br>可以在下面快速添加，或去「计划」里安排本周任务。</div>';
+  if (!taskHtml) taskHtml = '<div class="empty">今天没有进行中的任务。<br>可以在下面快速添加，或去「计划」里安排本周任务。</div>';
 
   return '<section class="stack">' +
     '<div class="stats stats-3">' +
@@ -868,9 +981,13 @@ function viewPlan() {
       '<button type="button" class="btn btn-ghost" data-action="archive-goal" data-id="' + esc(g.id) + '">归档</button>' +
       '<button type="button" class="btn btn-danger" data-action="delete-goal" data-id="' + esc(g.id) + '">删除目标</button></div>'
     : '';
-  const visible = state.tasks.filter(t => g && t.goalId === g.id &&
-      (planFilter === 'all' || inRange(t.dueDate, ws, we) || (t.dueDate && t.dueDate < ws && t.status === 'todo')))
-    .slice().sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+  const visible = state.tasks.filter(t => {
+    if (!g || t.goalId !== g.id) return false;
+    if (planFilter === 'all') return true;
+    const start = taskStart(t), end = t.dueDate || t.startDate;
+    if (!start || !end) return false;
+    return (start <= we && end >= ws) || (end < ws && t.status === 'todo');
+  }).slice().sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
   const phasesOfGoal = state.phases.filter(p => g && p.goalId === g.id);
   const phaseIds = new Set(phasesOfGoal.map(p => p.id));
   const orphans = visible.filter(t => !t.phaseId || !phaseIds.has(t.phaseId));
@@ -1174,6 +1291,7 @@ function openTaskDialog(task) {
     formField({ name: 'title', label: '任务标题', required: true, max: 80 }, task.title) +
     '<label class="field"><span>任务类型</span><select name="type">' + typeOptions(task.type) + '</select></label>' +
     formField({ name: 'estimate', label: '预计时长（分钟）', type: 'number', min: 0, max: 600, step: 5 }, task.estimate) +
+    formField({ name: 'startDate', label: '开始日期（跨天任务从这里进入今日）', type: 'date' }, task.startDate || task.dueDate || today()) +
     formField({ name: 'dueDate', label: '截止日期', type: 'date' }, task.dueDate || today()) +
     '<label class="field"><span>所属阶段</span><select name="phaseId">' + phaseOptions(task.phaseId, false, task.goalId) + '</select></label>',
     '保存', fd => {
@@ -1182,14 +1300,19 @@ function openTaskDialog(task) {
       const phase = state.phases.find(p => p.id === str(fd.get('phaseId')));
       if (!phase) { toast('请选择所属阶段'); return false; }
       const est = clamp(Math.round(num(fd.get('estimate'), task.estimate)), 0, 600);
-      if (task.status === 'done' && task.doneAt && est !== task.estimate) {
+      const start = fd.get('startDate'), due = fd.get('dueDate');
+      const startDate = isDate(start) ? start : '';
+      const dueDate = isDate(due) ? due : task.dueDate;
+      if (startDate && dueDate && startDate > dueDate) { toast('开始日期不能晚于截止日期'); return false; }
+      if (task.status === 'done' && task.doneAt && est !== task.estimate && !(task.logs || []).length) {
         const c = getCheckin(task.doneAt);
         if (c) { c.minutes = Math.max(0, c.minutes + (est - task.estimate)); cleanupCheckin(task.doneAt); }
       }
       task.title = title.slice(0, 80);
       task.type = TYPES[fd.get('type')] ? fd.get('type') : task.type;
       task.estimate = est;
-      task.dueDate = isDate(fd.get('dueDate')) ? fd.get('dueDate') : task.dueDate;
+      task.startDate = startDate;
+      task.dueDate = dueDate;
       task.phaseId = phase.id;
       task.goalId = phase.goalId;
       save(); render(); toast('任务已更新');
@@ -1293,6 +1416,9 @@ document.addEventListener('click', e => {
   if (!state) return;
 
   if (action === 'toggle-task') { const task = findTask(id); if (task) toggleTaskDone(task); return; }
+  if (action === 'start-task') { const task = findTask(id); if (task) startTimer(task); return; }
+  if (action === 'pause-task') { pauseTimer(); render(); return; }
+  if (action === 'finish-task') { const task = findTask(id); if (task) finishTask(task); return; }
   if (action === 'skip-task') { const task = findTask(id); if (task) { task.status = 'skipped'; save(); render(); toast('已跳过，可在计划里恢复'); } return; }
   if (action === 'restore-task') { const task = findTask(id); if (task) { task.status = 'todo'; save(); render(); } return; }
   if (action === 'postpone-task') {
@@ -1474,10 +1600,13 @@ document.addEventListener('submit', e => {
     const goal = activeGoal();
     if (!phase || !goal || phase.goalId !== goal.id) return;
     const due = fd.get('dueDate');
+    const dueDate = isDate(due) ? due : today();
+    const start = fd.get('startDate');
+    const startDate = isDate(start) && start <= dueDate ? start : dueDate;
     state.tasks.push({
       id: uid(), goalId: goal.id, phaseId, title, type,
       estimate: clamp(Math.round(num(fd.get('estimate'), 30)), 0, 600),
-      dueDate: isDate(due) ? due : today(), status: 'todo', doneAt: null, note: ''
+      startDate, dueDate, status: 'todo', doneAt: null, note: '', logs: [], workedSeconds: 0
     });
     save(); render(); toast('任务已添加');
   } else if (kind === 'add-skill') {
@@ -1509,9 +1638,35 @@ if (!state) {
 }
 reviewWeekStart = mondayOf(today());
 applyTheme();
+/* 计时兜底：上次没手动暂停就关了页面。正常刷新继续计时；
+ * 超过 6 小时视为忘记暂停，只按开始后的前 6 小时入账，避免虚增。 */
+const TIMER_CAP_MS = 6 * 3600 * 1000;
+let timerCapped = false;
+if (state.timer) {
+  const task = findTask(state.timer.taskId);
+  const startedAt = state.timer.startedAt;
+  const nowMs = Date.now();
+  if (!task || !(startedAt > 0)) {
+    state.timer = null;
+    saveNow();
+  } else if (nowMs - startedAt > TIMER_CAP_MS) {
+    state.timer = null;
+    addTaskSession(task, startedAt, startedAt + TIMER_CAP_MS);
+    saveNow();
+    timerCapped = true;
+  }
+}
 if (!VIEWS.includes(location.hash.replace(/^#\/?/, ''))) history.replaceState(null, '', '#/today');
 render({ scrollTop: true });
+if (timerCapped) toast('上次计时没有暂停，已按最多 6 小时计入');
 window.addEventListener('hashchange', () => render());
+setInterval(() => {
+  if (!state || !state.timer) return;
+  const task = findTask(state.timer.taskId);
+  if (!task) { state.timer = null; return; }
+  const live = taskWorkedSeconds(task) + Math.floor((Date.now() - state.timer.startedAt) / 1000);
+  document.querySelectorAll('[data-live-elapsed]').forEach(el => { el.textContent = fmtClock(live); });
+}, 1000);
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 window.addEventListener('storage', e => { if (e.key === 'toolbox.theme') applyTheme(); });

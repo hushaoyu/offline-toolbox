@@ -29,19 +29,21 @@
         → render() 重新生成当前视图 → 恢复滚动位置 / toast 反馈
 ```
 
-持久化键为 `toolbox-study-desk-v1`，`schemaVersion: 2`（v2 起支持多目标）。状态形状：
+持久化键为 `toolbox-study-desk-v1`，`schemaVersion: 3`（v2 起支持多目标，v3 起支持任务计时与跨天任务）。状态形状：
 
 ```js
 {
-  schemaVersion: 2,
+  schemaVersion: 3,
   profile: { weeklyMinutesTarget, theme, createdAt, lastExportAt },
   goals: [{ id, topic, outcome, deadline, motivation, archived }],  // 最多 20 个
   activeGoalId,   // 当前在计划页操作的目标
   phases: [{ id, goalId, title, startDate, endDate, outcome }],     // 最多 60 个
-  tasks: [{ id, goalId, phaseId, title, type, estimate, dueDate, status, doneAt, note }],  // 最多 1000 个
+  tasks: [{ id, goalId, phaseId, title, type, estimate, startDate, dueDate, status, doneAt, note,
+            logs: [{ date, seconds, applied }], workedSeconds }],    // 最多 1000 个
   checkins: [{ date, minutes, taskIds, note }],
   skills: [{ id, name, current, target, evidence }],
-  reviews: [{ weekStart, doneRate, checkinDays, minutes, blockers, nextFocus, updatedAt }]
+  reviews: [{ weekStart, doneRate, checkinDays, minutes, blockers, nextFocus, updatedAt }],
+  timer: { taskId, startedAt } | null   // 全局只允许一个计时中任务
 }
 ```
 
@@ -117,14 +119,56 @@ function removeTask(taskId) {
 
 编辑沿用同一套弹窗：阶段编辑复用 `openPhaseDialog(phase)`，任务编辑用 `openTaskDialog(task)`。任务编辑可改标题、类型、预计时长、截止日和所属阶段；已完成任务改时长时，按差值同步修正 `doneAt` 当天 checkin 的 `minutes`，再走 `cleanupCheckin()`。把任务改到别的阶段时，`goalId` 跟随阶段的 `goalId`，保证不会出现跨目标引用。孤立任务（阶段被删）因此可以直接在计划页重新归属，不必删了重建。
 
-### 3.3 派生指标：连击、周完成率、阶段倒计时
+### 3.3 任务计时与跨天拆分（v1.2）
+
+今日与「计划」中的任务支持「开始 / 暂停 / 继续 / 结束」四态计时。设计约束是**同一时间只有一个任务在计时**：`state.timer = { taskId, startedAt }` 是全局唯一事实来源，开始新任务时先静默结算上一个，避免多个任务同时累计。
+
+```js
+function startTimer(task) {
+  if (state.timer) pauseTimer(true);         // 先结算上一个，静默不打扰
+  state.timer = { taskId: task.id, startedAt: Date.now() };
+  save(); render();
+}
+```
+
+暂停/结束时把 `startedAt → now` 交给 `addTaskSession()`，它按本地午夜把区间拆成若干段，分别累加到 `task.logs` 中对应日期，并同步当天 `checkin.minutes`：
+
+```js
+function splitByDay(startMs, endMs) {        // 跨天区间按本地午夜切段
+  const chunks = [];
+  let cur = startMs;
+  while (cur < endMs) {
+    const dayEnd = new Date(cur); dayEnd.setHours(24, 0, 0, 0);
+    const stop = Math.min(dayEnd.getTime(), endMs);
+    chunks.push({ date: fmtDate(new Date(cur)), seconds: Math.round((stop - cur) / 1000) });
+    cur = stop;
+  }
+  return chunks;
+}
+```
+
+打卡对账用 `applied` 记录「这条日志已经计入打卡的分钟数」，每次只补差值：
+
+```js
+const minutes = Math.floor(log.seconds / 60);
+const delta = minutes - (log.applied || 0);
+if (delta) { ensureCheckin(chunk.date).minutes += delta; log.applied = minutes; }
+```
+
+这样多次短暂暂停（如 50 秒 ×3）不会因每次各自取整而全被抹掉，也不会重复加分。结束任务时若已有计时记录，就不再按 `estimate` 追加打卡；没有计时记录时仍走原来的「勾选即加预计时长」。删除任务回退时长时，优先回退 `logs.applied` 之和，没有日志才回退 `estimate`。
+
+两层兜底：启动恢复时若 `timer.startedAt` 距今超过 6 小时，视为忘记暂停，按 6 小时落盘并清空 timer；运行期间每秒刷新 `[data-live-elapsed]` 文本，只改文本不重渲染整页。
+
+跨天任务：任务新增 `startDate`，与 `dueDate` 组成有效区间。今日页过滤条件是 `startDate <= today` 且未完成（已完成任务只在 `doneAt` 当天出现），所以一个持续 5 天的任务每天都会进今日，计时按天累计进 `logs`，不需要每天重建任务。计划视图改为「任务区间与本周重叠」筛选，跨周任务不会漏。
+
+### 3.4 派生指标：连击、周完成率、阶段倒计时
 
 - `streakDays()`：从今天开始，今天没有有效时长则从昨天开始，向前逐日检查 `checkins` 中是否存在 `minutes > 0` 的记录；断签即停。不做扣分，只反映事实。
 - `weekStats(ws)`：按 `dueDate` 把任务归到自然周（周一为起点），统计本周到期任务、完成数、跳过数与分钟数；完成率只在有任务时计算，0 任务返回 0。跨周任务不会被算到本周。
 - `nextPhaseDeadline()`：取结束日期不早于今天且最近的阶段；用于今日页的「距阶段截止」提示。
 - `dailyTarget()` = 每周目标 ÷ 7，供目标环、热力图色阶和节奏条共用。
 
-### 3.4 手写 SVG：目标环、雷达、热力图
+### 3.5 手写 SVG：目标环、雷达、热力图
 
 目标环用 `stroke-dasharray` 与 `stroke-dashoffset` 表达进度，不做动画依赖：
 
@@ -142,7 +186,7 @@ function ringSvg(minutes, target) {
 
 热力图用 CSS Grid 画 4 周 × 7 天，`min` 为周一；每格按当天时长与 `dailyTarget()` 的比值落入 `heat-0` 到 `heat-4` 五档色阶，未来日期加 `is-future` 降透明度，今天加描边。星期行首与日期行尾由同一套 grid 生成，不需要绝对定位。周节奏条是 7 个竖直 bar，高度按 `minutes / max` 归一化，`max` 为 0 时给 1 避免除零。
 
-### 3.5 周复盘 Markdown
+### 3.6 周复盘 Markdown
 
 `buildReviewMarkdown(ws)` 汇总本周（周一至周日）已完成任务，按类型分组输出；再附上每天记录、卡点、下周专注点。生成结果既是预览文本，也是「复制 Markdown」按钮的内容：
 
@@ -169,7 +213,7 @@ function buildReviewMarkdown(ws) {
 
 复制用 `navigator.clipboard.writeText()`，失败时回退 `textarea.select() + document.execCommand('copy')`；粘贴到 OneNote 后标题与列表结构保留。复盘草稿随输入实时更新预览，点「保存本周复盘」才写入 `reviews`。
 
-### 3.6 路由、主题与事件委托
+### 3.7 路由、主题与事件委托
 
 五个视图对应 `#/today`、`#/plan`、`#/mastery`、`#/review`、`#/settings`。`render()` 先保存当前视图的 `scrollTop`，替换 `#view.innerHTML` 后恢复；切换视图时滚到顶部。`hashchange` 只调用 `render()`，不重新拉数据。
 
@@ -177,7 +221,7 @@ function buildReviewMarkdown(ws) {
 
 所有按钮用 `data-action` / `data-tab` / `data-form` 标记，四类事件挂在 `#app` 上统一分发；只有输入类元素跳过 click 委托。弹窗用原生 `<dialog>` + `showModal()`，提交按钮 `value="ok"`、取消按钮带 `formnovalidate`，避免必填项拦住取消。
 
-### 3.7 导入导出与版本边界
+### 3.8 导入导出与版本边界
 
 导出把整个 `state` 序列化为 Blob 下载，并记录 `lastExportAt`，设置页提示上次备份时间。导入先解析 JSON、再检查 `schemaVersion`：低于 1 拒绝，高于当前版本明确提示「文件版本高于当前工具，请升级后重试」，不尝试猜测新结构。确认后**整体覆盖**当前状态（不做合并），避免两份同 id 数据互相污染。
 
@@ -206,6 +250,7 @@ if (version < 1) { toast('导入失败：文件版本过低'); return; }
 4. **问题：手写 SVG 和用图表库怎么选？** 方案：只画目标环、雷达、热力图、节奏条四种，图形规则固定，手写 SVG 约 100 行且无网络请求；取舍是没有复杂交互（缩放、tooltip），但本场景不需要。
 5. **问题：localStorage 数据丢了怎么办？** 方案：首版就做 JSON 导出/导入，解析失败保留 `rawBackup`，设置页提示上次导出时间；取舍是不做云同步，隐私换恢复成本。
 6. **问题：主题如何避免首屏闪烁？** 方案：`<head>` 内联脚本在 CSS 解析前读偏好并设 `data-theme`；取舍是这段代码必须重复一小份读取逻辑，但比引入外部脚本更可靠。
+7. **问题：为什么计时状态只存 `{ taskId, startedAt }`？** 方案：时间差由 `Date.now()` 实时算，刷新页面能把进行中的计时接上，不需要每秒落库；代价是关闭应用期间也会被算进区间，因此启动时加了 6 小时封顶——超过就只按前 6 小时入账并清空计时，避免忘停一晚记成 8 小时。
 
 ## 6. 验证记录
 
@@ -216,3 +261,18 @@ if (version < 1) { toast('导入失败：文件版本过低'); return; }
 - 回归复测：删除已完成任务后 `minutes` 从 30 回退到 0、`taskIds` 清空；阶段删除同样回退；0 分钟记录不再计入连击；动态 `data-id` 统一走 `esc()`。
 
 发布登记已同步：`registry.json` 新增工具与文档条目，`sw.js` 版本升到 `v1.6.1`，`README.md` 工具表、文档表和体积说明已更新。
+
+### v1.2 补充验证（2026-12-09）
+
+本地 `python -m http.server` + 浏览器实测：
+
+- 计划页建目标与阶段 → 今日页快速添加任务 → 任务行出现「开始」，点击后按钮切为「暂停」、状态显示「计时中」、行内数字逐秒递增（截图确认到达 `00:00:05`）。
+- 点击「暂停」后计时停止，按钮切为「继续 / 结束」；点「结束」后任务转为已完成并保留「已计时」文案。
+- 不足 60 秒的会话按分钟取整后为 0 分钟，不写入打卡——这是 `Math.floor(seconds / 60)` 的预期行为，累计满 1 分钟才落打卡。
+- 刷新页面验证：计时中按 F5，任务仍为「计时中」，数字接着从 13 秒继续涨而不归零，说明 `timer` 恢复分支正常；点「暂停」后按钮变「继续」。
+- 启动兜底分支（`now - startedAt > 6 小时` 时按 6 小时入账并清空 timer）为纯函数逻辑，未在浏览器构造「关闭 6 小时以上」的场景，靠代码审阅保证。
+- 内联脚本 `node --check` 通过；跨天拆分与 `applied` 增量对账为纯函数逻辑，未在浏览器构造跨午夜场景，靠代码审阅与设计文档约束保证。
+
+文档中心同步验证：新增的 `Architecture`（4 篇）与 `面经`（1 篇）分组正常显示，点击「系统设计：机器人可视化控制台怎么答」能渲染正文标题、表格与架构图段落。
+
+版本登记：`registry.json` 的 `study-desk` 升到 `1.2.0`、体积 `约 111 KB`，`sw.js` 的 `VERSION` 升到 `v2.2.0`（新增功能走 minor）。

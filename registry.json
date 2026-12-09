@@ -63,11 +63,11 @@
     {
       "id": "study-desk",
       "name": "学习工作台",
-      "desc": "定目标、拆阶段、每日打卡、掌握度雷达与周复盘：纯静态单文件，数据只存在本机浏览器，支持 JSON 备份。",
+      "desc": "定目标、拆阶段、每日打卡、任务计时与周复盘：纯静态单文件，数据只存在本机浏览器，支持 JSON 备份。",
       "icon": "SD",
       "entry": "./tools/study-desk/index.html",
-      "version": "1.1.1",
-      "size": "约 103 KB",
+      "version": "1.2.0",
+      "size": "约 111 KB",
       "tags": [
         "学习",
         "计划",
@@ -631,6 +631,62 @@
       "desc": "本文目标：深入对比 Vue2 和 Vue3 的核心差异，涵盖响应式原理、API 设计、性能优化、工程架构等多个维度。",
       "category": "Vue",
       "path": "./docs/tools/face-note/knowledge/vue/vue2-vs-vue3.md"
+    },
+    {
+      "id": "face-note-javascript-pubsub",
+      "tool": "face-note",
+      "title": "手写发布订阅（EventEmitter）：从实现到面试答题",
+      "desc": "Map + Set 存储监听、on/once/off/emit/clear 全实现、once 的包装与解绑、emit 遍历快照与异常隔离，附自测用例与答题模板。",
+      "category": "JavaScript",
+      "path": "./docs/tools/face-note/knowledge/javascript/pub-sub.md"
+    },
+    {
+      "id": "face-note-network-csrfdefense",
+      "tool": "face-note",
+      "title": "CSRF 攻击与防御：SameSite、Token 与双重 Cookie",
+      "desc": "CSRF 原理与攻击变体、SameSite/CSRF Token/双重 Cookie/Origin 校验的来源与取舍、CORS 与 CSRF 的区别、前后端防护清单。",
+      "category": "Network",
+      "path": "./docs/tools/face-note/knowledge/network/csrf-defense.md"
+    },
+    {
+      "id": "face-note-architecture-microfrontend",
+      "tool": "face-note",
+      "title": "微前端：样式隔离、JS 沙箱与 qiankun / Module Federation 取舍",
+      "desc": "适用边界、iframe 与 JS 沙箱与 Module Federation 对比、样式隔离方案、快照/Proxy/iframe 沙箱实现、应用通信与落地清单。",
+      "category": "Architecture",
+      "path": "./docs/tools/face-note/knowledge/architecture/micro-frontend.md"
+    },
+    {
+      "id": "face-note-architecture-frontendmonitoring",
+      "tool": "face-note",
+      "title": "前端监控体系：性能指标、错误采集与上报策略",
+      "desc": "FP/FCP/LCP/CLS/INP/TTFB 采集、资源与 JS 错误捕获、未处理 Promise、接口异常、sendBeacon 上报、批量采样去重与监控平台落地。",
+      "category": "Architecture",
+      "path": "./docs/tools/face-note/knowledge/architecture/frontend-monitoring.md"
+    },
+    {
+      "id": "face-note-architecture-permissiondesign",
+      "tool": "face-note",
+      "title": "前端权限设计：路由权限、按钮权限与无感续期",
+      "desc": "RBAC/ABAC/ACL 选型、静态路由过滤与 addRoute 动态注册、路由守卫、按钮级权限指令、动态菜单、双 Token 与并发 401 只刷新一次。",
+      "category": "Architecture",
+      "path": "./docs/tools/face-note/knowledge/architecture/permission-design.md"
+    },
+    {
+      "id": "face-note-architecture-realtimeconsole",
+      "tool": "face-note",
+      "title": "系统设计：机器人可视化控制台怎么答",
+      "desc": "3D 渲染性能取舍、点云分块与 Worker、WebSocket 心跳重连与指令 ACK 幂等、高频状态降采样与背压、权限隔离、低端设备降级与离线缓存。",
+      "category": "Architecture",
+      "path": "./docs/tools/face-note/knowledge/architecture/realtime-console-design.md"
+    },
+    {
+      "id": "face-note-other-yushufrontendinterview",
+      "tool": "face-note",
+      "title": "宇树科技前端面经：题目拆解与复习索引",
+      "desc": "两轮技术面题目按知识点归类并链接到对应文档，标注已覆盖与本次新增，附编码题、设计题与按缺口排序的复习顺序。",
+      "category": "面经",
+      "path": "./docs/tools/face-note/knowledge/other/yushu-frontend-interview.md"
     },
     {
       "id": "upload-lab-design",

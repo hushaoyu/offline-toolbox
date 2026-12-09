@@ -8,7 +8,7 @@
  *   - 缓存结构变更 / 不兼容升级  → v2.0.0（major +1）
  * 每次发布必须 bump VERSION，否则用户端不会提示更新。
  */
-const VERSION = 'v2.1.7';
+const VERSION = 'v2.2.0';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
 
