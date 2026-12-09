@@ -17,8 +17,7 @@
       var theme = null;
       try { theme = localStorage.getItem('toolbox.theme'); } catch (e) {}
       if (theme !== 'light' && theme !== 'dark') {
-        theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
-          ? 'light' : 'dark';
+        theme = 'light';
       }
       return theme;
     }
@@ -185,6 +184,7 @@
 
     textarea { font-size: 16px; padding: 14px; line-height: 1.6; }
     #preview-wrap { padding: 12px; }
+    #backToTopBtn { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); }
     #preview { max-width: none; padding: 20px 16px; font-size: 15px; }
     /* 宽表格横向滚动，避免撑破页面 */
     #preview table { display: block; max-width: 100%; overflow-x: auto; }
@@ -200,6 +200,28 @@
   body[data-view="preview"] .divider,
   body[data-view="preview"] #mobileTabs { display: none; }
   body[data-view="preview"] .pane-preview { flex: 1 1 100%; min-width: 0; display: flex; }
+
+  /* 预览滚动后显示回到顶部，避免长文档来回拖动 */
+  #backToTopBtn {
+    position: fixed; right: 22px; bottom: 28px; z-index: 20;
+    display: none; width: 44px; height: 44px; padding: 0;
+    border: 1px solid var(--accent-line); border-radius: 14px;
+    background: var(--accent); color: var(--primary-text);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .28), 0 2px 6px rgba(0, 0, 0, .18);
+    opacity: 0; visibility: hidden; transform: translateY(10px) scale(.94);
+    transition: opacity .22s ease, transform .22s cubic-bezier(.2, .8, .2, 1),
+      visibility .22s, box-shadow .22s ease, filter .22s ease;
+  }
+  body[data-view="preview"] #backToTopBtn {
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  #backToTopBtn.is-visible { opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+  #backToTopBtn:hover {
+    filter: brightness(1.08);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .34), 0 3px 8px rgba(0, 0, 0, .2);
+  }
+  #backToTopBtn:active { transform: translateY(0) scale(.94); }
+  #backToTopBtn svg { display: block; width: 20px; height: 20px; }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
@@ -232,6 +254,11 @@
   </section>
 </main>
 <footer>完全离线 · 不上传任何内容 · 用完直接关闭，无需常驻</footer>
+<button type="button" id="backToTopBtn" aria-label="回到顶部">
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M12 19V5m0 0-6 6m6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+  </svg>
+</button>
 
 <script>/**
  * marked v12.0.2 - a markdown parser
@@ -268,6 +295,8 @@ const sum = (a, b) => a + b;
 (function () {
   var src = document.getElementById('src');
   var preview = document.getElementById('preview');
+  var previewWrap = document.getElementById('preview-wrap');
+  var backToTopBtn = document.getElementById('backToTopBtn');
   var status = document.getElementById('status');
 
   var params = new URLSearchParams(location.search);
@@ -284,6 +313,17 @@ const sum = (a, b) => a + b;
     document.getElementById('clearBtn').style.display = 'none';
     document.querySelector('header .hint').textContent = '只读预览 · 可复制富文本到 OneNote';
   }
+
+  var BACK_TO_TOP_OFFSET = 160;
+  function updateBackToTop() {
+    if (!readMode) return;
+    backToTopBtn.classList.toggle('is-visible', previewWrap.scrollTop > BACK_TO_TOP_OFFSET);
+  }
+  previewWrap.addEventListener('scroll', updateBackToTop, { passive: true });
+  backToTopBtn.addEventListener('click', function () {
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    previewWrap.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+  });
 
   src.value = document.getElementById('default-md').textContent.replace(/^\n/, '');
 
@@ -325,6 +365,7 @@ const sum = (a, b) => a + b;
   function render() {
     preview.innerHTML = marked.parse(src.value);
     applyInlineStyles(preview);
+    updateBackToTop();
   }
   src.addEventListener('input', function () {
     clearTimeout(timer);
@@ -452,7 +493,8 @@ const sum = (a, b) => a + b;
         item.classList.toggle('is-active', item === tab);
       });
       if (pane === 'preview') {
-        document.getElementById('preview-wrap').scrollTop = 0;
+        previewWrap.scrollTop = 0;
+        updateBackToTop();
       } else {
         src.focus();
       }

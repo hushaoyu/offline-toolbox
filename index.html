@@ -13,14 +13,13 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
 <script>
-  // 防闪烁：CSS 解析前根据本地偏好 / 系统偏好设定主题，并同步 theme-color。
+  // 防闪烁：CSS 解析前根据本地偏好设定主题（默认亮色），并同步 theme-color。
   (function () {
     var THEME_KEY = 'toolbox.theme';
     var theme = null;
     try { theme = localStorage.getItem(THEME_KEY); } catch (e) {}
     if (theme !== 'light' && theme !== 'dark') {
-      theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
-        ? 'light' : 'dark';
+      theme = 'light';
     }
     document.documentElement.dataset.theme = theme;
     var color = theme === 'light' ? '#f3f5f8' : '#0f1115';
@@ -180,6 +179,15 @@
   }
   .block + .block { margin-top: 38px; }
   .block-head { display: flex; align-items: center; gap: 12px; margin-bottom: 15px; }
+  .docs-search { flex: 0 1 240px; min-width: 0; }
+  .docs-search input {
+    width: 100%; min-height: 30px; padding: 5px 10px;
+    border: 1px solid var(--border-strong); border-radius: 7px;
+    background: var(--bg); color: var(--text); font: 12px var(--sans);
+    outline: none;
+  }
+  .docs-search input::placeholder { color: var(--faint); }
+  .docs-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
   .block-title {
     margin: 0; font: 10px var(--mono); letter-spacing: .18em;
     text-transform: uppercase; color: var(--muted); white-space: nowrap;
@@ -279,7 +287,7 @@
     border-radius: var(--radius); overflow: hidden;
   }
   .doc-row {
-    display: flex; align-items: center; gap: 12px; padding: 8px 14px;
+    display: flex; align-items: center; gap: 12px; padding: 8px 18px;
     cursor: pointer; border-left: 2px solid transparent;
     transition: background .15s, border-color .15s;
   }
@@ -299,7 +307,13 @@
   }
   .doc-row-path { font: 10px var(--mono); color: var(--faint); white-space: nowrap; }
   .doc-row .actions { margin-top: 0; }
-  .doc-row .primary { min-height: 26px; padding: 4px 10px; flex: 0 0 auto; }
+  .doc-row .primary { min-height: 26px; padding: 4px 10px; flex: 0 0 auto; white-space: nowrap; }
+  .doc-more-toggle {
+    width: 100%; min-height: 32px; padding: 6px 18px;
+    border: 0; border-top: 1px dashed var(--border);
+    background: transparent; color: var(--accent); font-size: 12px; cursor: pointer;
+  }
+  .doc-more-toggle:hover { background: var(--accent-soft); }
 
   /* 文档中心：独立视图，复用侧栏，仅切换主内容 */
   #docsHeader, #docsMain { display: none; }
@@ -446,11 +460,14 @@
     .actions button { flex: 1 1 0; min-height: 40px; font-size: 13px; }
 
     .doc-groups { gap: 18px; }
-    .doc-row { gap: 10px; padding: 8px 12px; }
+    .docs-search { flex: 1 1 auto; }
+    .docs-search input { min-height: 34px; font-size: 13px; }
+    .doc-row { gap: 10px; padding: 8px 16px; }
     .doc-row-path { display: none; }
     .doc-row-body { flex-direction: column; align-items: flex-start; gap: 3px; }
     .doc-row-desc { max-width: 100%; }
     .doc-row .actions button { flex: 0 0 auto; min-height: 34px; font-size: 12px; }
+    .doc-more-toggle { min-height: 36px; padding: 7px 16px; }
 
     .toolbar {
       height: auto; min-height: 48px; gap: 9px; padding: 0 10px;
@@ -553,6 +570,9 @@
       <section class="block">
         <div class="block-head">
           <h2 class="block-title">全部文档</h2>
+          <span class="docs-search">
+            <input id="docsSearch" type="search" placeholder="搜索文档标题" aria-label="按标题搜索文档" autocomplete="off">
+          </span>
           <span class="block-rule"></span><span class="block-count" id="docsMeta">0</span>
         </div>
         <div class="doc-groups" id="docsGrid"></div>
@@ -600,6 +620,8 @@
   var STORE_KEY = 'toolbox.installed.v1';
   var registry = [];
   var documents = [];
+  var docQuery = '';
+  var docExpanded = {};
   var installed = readInstalled();
 
   var installedGrid = document.getElementById('installedGrid');
@@ -612,6 +634,7 @@
   var navRecommendCount = document.getElementById('navRecommendCount');
   var navDocsCount = document.getElementById('navDocsCount');
   var docsGrid = document.getElementById('docsGrid');
+  var docsSearch = document.getElementById('docsSearch');
   var docsMeta = document.getElementById('docsMeta');
   var docsEmpty = document.getElementById('docsEmpty');
   var docsTotal = document.getElementById('docsTotal');
@@ -841,14 +864,61 @@
     return row;
   }
 
+  // 按标题实时过滤文档；搜索时忽略大小写与首尾空白。
+  function filterDocsByTitle(list, query) {
+    var keyword = String(query || '').trim().toLocaleLowerCase();
+    if (!keyword) return list;
+    return list.filter(function (doc) {
+      return String(doc.title || '').toLocaleLowerCase().indexOf(keyword) > -1;
+    });
+  }
+
+  // 列表超过 5 篇时默认折叠，展开状态按分组 / 分类独立记忆。
+  function appendDocList(list, docs, key, allowCollapse) {
+    var limit = 5;
+    if (!allowCollapse || docs.length <= limit) {
+      docs.forEach(function (doc) { list.appendChild(makeDocRow(doc)); });
+      return;
+    }
+
+    var expanded = !!docExpanded[key];
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'doc-more-toggle';
+
+    function updateToggle() {
+      toggle.textContent = expanded ? '收起' : '点击查看剩余 ' + (docs.length - limit) + ' 篇';
+      toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
+
+    (expanded ? docs : docs.slice(0, limit)).forEach(function (doc) {
+      list.appendChild(makeDocRow(doc));
+    });
+    updateToggle();
+    toggle.addEventListener('click', function () {
+      expanded = !expanded;
+      docExpanded[key] = expanded;
+      if (expanded) {
+        docs.slice(limit).forEach(function (doc) { list.insertBefore(makeDocRow(doc), toggle); });
+      } else {
+        Array.prototype.slice.call(list.querySelectorAll('.doc-row'))
+          .slice(limit).forEach(function (row) { row.remove(); });
+      }
+      updateToggle();
+    });
+    list.appendChild(toggle);
+  }
+
   // 文档按所属工具分组展示，未标注 tool 的归入「通用文档」。
   function renderDocs() {
+    var visibleDocs = filterDocsByTitle(documents, docQuery);
+    var searching = !!String(docQuery || '').trim();
     var groups = [];
     var groupMap = {};
-    documents.forEach(function (doc) {
+    visibleDocs.forEach(function (doc) {
       var key = doc.tool || '';
       if (!groupMap[key]) {
-        groupMap[key] = { name: docGroupName(doc), docs: [], hasCategory: false };
+        groupMap[key] = { key: key, name: docGroupName(doc), docs: [], hasCategory: false };
         groups.push(groupMap[key]);
       }
       groupMap[key].docs.push(doc);
@@ -930,7 +1000,7 @@
 
           var catList = document.createElement('div');
           catList.className = 'doc-list';
-          category.docs.forEach(function (doc) { catList.appendChild(makeDocRow(doc)); });
+          appendDocList(catList, category.docs, 'group:' + group.key + '|cat:' + category.name, !searching);
 
           cat.appendChild(catHead);
           cat.appendChild(catList);
@@ -939,7 +1009,7 @@
       } else {
         var list = document.createElement('div');
         list.className = 'doc-list';
-        group.docs.forEach(function (doc) { list.appendChild(makeDocRow(doc)); });
+        appendDocList(list, group.docs, 'group:' + group.key, !searching);
         body.appendChild(list);
       }
 
@@ -949,10 +1019,11 @@
     });
 
     docsGrid.replaceChildren(frag);
-    docsMeta.textContent = documents.length;
-    docsTotal.textContent = documents.length + ' DOCS';
+    docsMeta.textContent = visibleDocs.length;
+    docsTotal.textContent = visibleDocs.length + ' DOCS';
     navDocsCount.textContent = documents.length;
-    docsEmpty.hidden = documents.length > 0;
+    docsEmpty.hidden = visibleDocs.length > 0;
+    docsEmpty.textContent = searching ? '没有匹配的文档，试试其他标题关键词。' : '还没有登记文档。';
   }
 
   function render() {
@@ -1190,6 +1261,10 @@
     closeTool();
     window.scrollTo(0, 0);
   });
+  docsSearch.addEventListener('input', function () {
+    docQuery = docsSearch.value;
+    renderDocs();
+  });
   mobileDocsBtn.addEventListener('click', function () {
     if (location.hash === '#/docs') openDocs();
     else location.hash = '#/docs';
@@ -1231,19 +1306,6 @@
     if (meta) meta.setAttribute('content', next === 'light' ? '#f3f5f8' : '#0f1115');
     syncThemeButton();
   });
-  // 未手动选择过主题时，跟随系统偏好变化。
-  if (window.matchMedia) {
-    var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    var onSystemThemeChange = function (event) {
-      try { if (localStorage.getItem(THEME_KEY)) return; } catch (e) { return; }
-      document.documentElement.dataset.theme = event.matches ? 'dark' : 'light';
-      var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', event.matches ? '#0f1115' : '#f3f5f8');
-      syncThemeButton();
-    };
-    if (darkQuery.addEventListener) darkQuery.addEventListener('change', onSystemThemeChange);
-    else if (darkQuery.addListener) darkQuery.addListener(onSystemThemeChange);
-  }
   syncThemeButton();
 
   fetch('./registry.json', { cache: 'no-cache' })
