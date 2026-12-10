@@ -363,7 +363,9 @@
     content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--faint);
   }
   .status-pill[data-state="ready"]::before { background: var(--accent); }
-  #toolFrame { flex: 1 1 auto; width: 100%; border: 0; background: var(--bg); }
+  /* 工作台与文档预览各持一个 iframe 实例，切换时只切显示不重建，避免工作台状态被重置 */
+  #toolStage > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); display: none; }
+  #toolStage > iframe.is-active { display: block; }
   .tool-stage { position: relative; flex: 1 1 auto; display: flex; min-height: 0; }
   .tool-loading {
     position: absolute; inset: 0; z-index: 5;
@@ -389,6 +391,38 @@
     opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 10;
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* 全局任务计时条：跨首页 / 文档中心 / 文档预览常驻，放左下避开预览页右下角的回到顶部按钮 */
+  #studyMiniTimer {
+    position: fixed; left: 20px; bottom: 20px; z-index: 15;
+    display: none; align-items: center; gap: 9px;
+    max-width: min(430px, calc(100vw - 32px));
+    padding: 8px 9px 8px 13px;
+    background: var(--elevated); color: var(--text);
+    border: 1px solid var(--border-strong); border-radius: 999px;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, .26);
+    font-size: 12px;
+    cursor: grab; touch-action: none; user-select: none;
+  }
+  #studyMiniTimer.show { display: flex; }
+  #studyMiniTimer.dragging { cursor: grabbing; }
+  #studyMiniTimer .mini-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: 0 0 auto; }
+  #studyMiniTimer[data-active="false"] .mini-dot { background: var(--muted); }
+  #studyMiniTimer .mini-task { min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #studyMiniTimer .mini-time { font: 600 12px var(--mono); color: var(--accent); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+  #studyMiniTimer[data-active="false"] .mini-time { color: var(--muted); }
+  #studyMiniTimer .mini-sep { width: 1px; height: 18px; background: var(--border-strong); flex: 0 0 auto; }
+  #studyMiniTimer .mini-action {
+    flex: 0 0 auto; min-height: 28px; padding: 4px 12px; border-radius: 999px;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--primary-text);
+    font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  #studyMiniTimer[data-active="false"] .mini-action { background: transparent; color: var(--accent); }
+  #studyMiniTimer .mini-go {
+    flex: 0 0 auto; min-height: 28px; padding: 4px 8px; border: 0; border-radius: 999px;
+    background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer;
+  }
+  #studyMiniTimer .mini-go:hover { color: var(--text); }
 
   /* 版本更新弹窗 */
   .modal-mask {
@@ -495,6 +529,13 @@
       bottom: calc(20px + env(safe-area-inset-bottom));
       max-width: calc(100vw - 32px); text-align: center;
     }
+    #studyMiniTimer {
+      left: max(12px, env(safe-area-inset-left));
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      max-width: calc(100vw - 24px); gap: 7px; padding: 7px 8px 7px 11px;
+    }
+    #studyMiniTimer .mini-task { max-width: 76px; }
+    #studyMiniTimer .mini-go { padding: 4px 6px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -609,6 +650,15 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<div id="studyMiniTimer" role="status" aria-live="polite" data-active="false">
+  <span class="mini-dot" aria-hidden="true"></span>
+  <span class="mini-task" id="miniTaskName"></span>
+  <span class="mini-time" id="miniElapsed">00:00:00</span>
+  <span class="mini-sep" aria-hidden="true"></span>
+  <button type="button" class="mini-action" id="miniPauseBtn">暂停</button>
+  <button type="button" class="mini-go" id="miniGoBtn" title="回到学习工作台">工作台</button>
+</div>
+
 <div id="updateModal" class="modal-mask" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
   <div class="modal">
     <h3 id="updateModalTitle">发现新版本</h3>
@@ -659,6 +709,11 @@
   var docOriginView = 'home';
   var toastEl = document.getElementById('toast');
   var toastTimer = null;
+  var studyFrame = null;
+  var miniState = null;
+  var miniTick = null;
+  var MSG_SHELL = 'toolbox-shell';
+  var MSG_STUDY = 'study-desk';
 
   function readInstalled() {
     try {
@@ -1064,11 +1119,18 @@
     renderDocs();
   }
 
+  // 工作台与文档预览各持一个 iframe 实例，切换时只切显示不重建。
+  function activeFrame() {
+    if (studyFrame && studyFrame.classList.contains('is-active')) return studyFrame;
+    return frame;
+  }
+
   // iframe 是否已完成导航：不依赖 load 事件（SW 切换、容器隐藏等场景下 load 可能丢失）。
   function frameReady() {
-    if (!frame) return false;
+    var f = activeFrame();
+    if (!f) return false;
     try {
-      var doc = frame.contentDocument;
+      var doc = f.contentDocument;
       if (!doc || doc.readyState !== 'complete') return false;
       if (!doc.location || doc.location.href === 'about:blank') return false;
       return true;
@@ -1078,8 +1140,9 @@
   }
 
   function isFrameBlank() {
+    var f = activeFrame();
     try {
-      return !frame || !frame.contentWindow || frame.contentWindow.location.href === 'about:blank';
+      return !f || !f.contentWindow || f.contentWindow.location.href === 'about:blank';
     } catch (e) {
       return false;
     }
@@ -1129,24 +1192,26 @@
 
   // 重新导航 iframe：先清成 about:blank，避免上一次被挂起的导航继续占用。
   function reloadFrame() {
-    if (!frame || !currentToolUrl) return;
+    var f = activeFrame();
+    if (!f || !currentToolUrl) return;
     showToolLoading();
-    frame.src = 'about:blank';
+    f.src = 'about:blank';
     setTimeout(function () {
-      if (!frame || !currentToolUrl) return;
-      frame.src = currentToolUrl + (currentToolUrl.indexOf('?') > -1 ? '&' : '?') + 'retry=' + Date.now();
+      if (!f || !currentToolUrl) return;
+      f.src = currentToolUrl + (currentToolUrl.indexOf('?') > -1 ? '&' : '?') + 'retry=' + Date.now();
     }, 50);
   }
 
   // iframe 同源：加载完成却没有任何内容时，多半是脚本报错或资源缺失，给出可操作提示。
   function checkFrameContent() {
     var expected = currentToolUrl;
+    var f = activeFrame();
     setTimeout(function () {
-      if (currentToolUrl !== expected || !frame) return;
+      if (currentToolUrl !== expected || !f) return;
       try {
-        if (!frame.contentWindow || frame.contentWindow.location.href === 'about:blank') return;
+        if (!f.contentWindow || f.contentWindow.location.href === 'about:blank') return;
         if (toolLoading.classList.contains('show')) return;
-        var doc = frame.contentDocument;
+        var doc = f.contentDocument;
         if (!doc || !doc.body || doc.body.innerText.trim().length >= 2) return;
       } catch (e) { return; }
       toolLoadingText.textContent = '工具页面没有内容，可能加载出错。请重新加载，或在新窗口打开排查。';
@@ -1165,6 +1230,149 @@
     if (currentToolUrl) window.open(currentToolUrl, '_blank', 'noopener');
   });
 
+  // ===== 全局任务计时条：壳层与工作台 iframe 双向通信 =====
+  function isStudyToolUrl(url) {
+    return typeof url === 'string' && /\/tools\/study-desk\/index\.html/.test(url);
+  }
+
+  function createFrame(title, url, id) {
+    var f = document.createElement('iframe');
+    f.id = id;
+    f.title = title;
+    f.src = url;
+    f.addEventListener('load', function () {
+      // about:blank 是重试前的清场导航，忽略。
+      if (isFrameBlank()) return;
+      hideToolLoading();
+      checkFrameContent();
+    });
+    return f;
+  }
+
+  function postToStudy(type, payload) {
+    if (!studyFrame || !studyFrame.contentWindow) return false;
+    try {
+      studyFrame.contentWindow.postMessage({ source: MSG_SHELL, type: type, payload: payload || null }, location.origin);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function fmtMiniClock(seconds) {
+    var sec = Math.max(0, Math.floor(seconds || 0));
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    return pad2(Math.floor(sec / 3600)) + ':' + pad2(Math.floor(sec % 3600 / 60)) + ':' + pad2(sec % 60);
+  }
+
+  function currentMiniSeconds() {
+    if (!miniState) return 0;
+    if (!miniState.active || !miniState.startedAt) return miniState.workedSeconds || 0;
+    return (miniState.workedSeconds || 0) + Math.max(0, Math.floor((Date.now() - miniState.startedAt) / 1000));
+  }
+
+  function updateMiniTimer(payload) {
+    miniState = payload || null;
+    var el = document.getElementById('studyMiniTimer');
+    if (!miniState || !miniState.taskId) {
+      el.classList.remove('show');
+      if (miniTick) { clearInterval(miniTick); miniTick = null; }
+      return;
+    }
+    el.classList.add('show');
+    applyMiniPos();
+    el.dataset.active = miniState.active ? 'true' : 'false';
+    document.getElementById('miniTaskName').textContent = miniState.title || '学习任务';
+    document.getElementById('miniElapsed').textContent = fmtMiniClock(currentMiniSeconds());
+    var pauseBtn = document.getElementById('miniPauseBtn');
+    pauseBtn.textContent = miniState.active ? '暂停' : '继续';
+    pauseBtn.setAttribute('aria-label', (miniState.active ? '暂停' : '继续') + '计时：' + (miniState.title || '学习任务'));
+    if (miniState.active && !miniTick) {
+      miniTick = setInterval(function () {
+        if (!miniState || !miniState.active) return;
+        document.getElementById('miniElapsed').textContent = fmtMiniClock(currentMiniSeconds());
+      }, 1000);
+    } else if (!miniState.active && miniTick) {
+      clearInterval(miniTick);
+      miniTick = null;
+    }
+  }
+
+  // 悬浮条拖动：位置存 localStorage，刷新后保留；仅从非按钮区域起拖。
+  var MINI_POS_KEY = 'toolbox-study-mini-pos-v1';
+  var miniDrag = null;
+
+  function clampMiniPos(left, top) {
+    var el = document.getElementById('studyMiniTimer');
+    var w = el.offsetWidth || 240, h = el.offsetHeight || 40;
+    return {
+      left: Math.max(8, Math.min(left, window.innerWidth - w - 8)),
+      top: Math.max(8, Math.min(top, window.innerHeight - h - 8))
+    };
+  }
+
+  function applyMiniPos() {
+    var saved;
+    try { saved = JSON.parse(localStorage.getItem(MINI_POS_KEY) || 'null'); } catch (e) { saved = null; }
+    if (!saved || typeof saved.left !== 'number' || typeof saved.top !== 'number') return;
+    var pos = clampMiniPos(saved.left, saved.top);
+    var el = document.getElementById('studyMiniTimer');
+    el.style.left = pos.left + 'px';
+    el.style.top = pos.top + 'px';
+    el.style.bottom = 'auto';
+  }
+
+  (function enableMiniDrag() {
+    var el = document.getElementById('studyMiniTimer');
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      var rect = el.getBoundingClientRect();
+      miniDrag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, left: rect.left, top: rect.top, moved: false };
+      if (el.setPointerCapture) el.setPointerCapture(e.pointerId);
+    });
+    el.addEventListener('pointermove', function (e) {
+      if (!miniDrag || e.pointerId !== miniDrag.id) return;
+      var dx = e.clientX - miniDrag.startX, dy = e.clientY - miniDrag.startY;
+      if (!miniDrag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+      miniDrag.moved = true;
+      el.classList.add('dragging');
+      var pos = clampMiniPos(miniDrag.left + dx, miniDrag.top + dy);
+      el.style.left = pos.left + 'px';
+      el.style.top = pos.top + 'px';
+      el.style.bottom = 'auto';
+    });
+    function endDrag(e) {
+      if (!miniDrag || e.pointerId !== miniDrag.id) return;
+      if (miniDrag.moved) {
+        var rect = el.getBoundingClientRect();
+        try { localStorage.setItem(MINI_POS_KEY, JSON.stringify({ left: rect.left, top: rect.top })); } catch (err) {}
+      }
+      miniDrag = null;
+      el.classList.remove('dragging');
+    }
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
+    window.addEventListener('resize', function () {
+      if (el.classList.contains('show')) applyMiniPos();
+    });
+  })();
+
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || !e.data || e.data.source !== MSG_STUDY) return;
+    if (studyFrame && e.source !== studyFrame.contentWindow) return;
+    if (e.data.type === 'timer-state') updateMiniTimer(e.data.payload);
+  });
+
+  document.getElementById('miniPauseBtn').addEventListener('click', function () {
+    if (!miniState) return;
+    postToStudy(miniState.active ? 'timer-pause' : 'timer-resume', { taskId: miniState.taskId });
+  });
+
+  document.getElementById('miniGoBtn').addEventListener('click', function () {
+    var tool = findTool('study-desk');
+    if (tool) location.hash = '#/tool/' + tool.id;
+  });
+
   function showToolFrame(title, url, hintText, hintState) {
     // 先切到工具视图：iframe 在 display:none 的容器里导航可能不触发 load。
     document.body.dataset.view = 'tool';
@@ -1172,21 +1380,24 @@
     var hint = document.getElementById('toolHint');
     hint.textContent = hintText;
     hint.dataset.state = hintState;
-    if (!frame) {
-      frame = document.createElement('iframe');
-      frame.id = 'toolFrame';
-      frame.title = title;
-      frame.src = url;
-      frame.addEventListener('load', function () {
-        // about:blank 是重试前的清场导航，忽略。
-        if (isFrameBlank()) return;
-        hideToolLoading();
-        checkFrameContent();
-      });
-      toolStage.appendChild(frame);
-    } else if (frame.getAttribute('src') !== url) {
-      frame.title = title;
-      frame.src = url;
+
+    if (isStudyToolUrl(url)) {
+      if (!studyFrame) {
+        studyFrame = createFrame(title, url, 'studyFrame');
+        toolStage.appendChild(studyFrame);
+      }
+      if (frame) frame.classList.remove('is-active');
+      studyFrame.classList.add('is-active');
+    } else {
+      if (studyFrame) studyFrame.classList.remove('is-active');
+      if (!frame) {
+        frame = createFrame(title, url, 'toolFrame');
+        toolStage.appendChild(frame);
+      } else if (frame.getAttribute('src') !== url) {
+        frame.title = title;
+        frame.src = url;
+      }
+      frame.classList.add('is-active');
     }
     if (url !== currentToolUrl) {
       currentToolUrl = url;
@@ -1227,10 +1438,6 @@
 
   // 文档中心：独立视图，侧栏保留，只切换主内容区。
   function openDocs() {
-    if (frame) {
-      frame.remove();
-      frame = null;
-    }
     currentToolUrl = '';
     hideToolLoading();
     document.body.dataset.view = 'docs';
@@ -1240,10 +1447,6 @@
 
   function closeTool() {
     document.body.dataset.view = 'home';
-    if (frame) {
-      frame.remove();
-      frame = null;
-    }
     currentToolUrl = '';
     hideToolLoading();
     setActiveNav('installed');

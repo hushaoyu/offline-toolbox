@@ -150,9 +150,12 @@
   .ring { width: 100%; height: 100%; }
   .ring-track { fill: none; stroke: var(--surface-3); stroke-width: 10; }
   .ring-fill { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset .2s ease; }
+  .ring-fill.is-over { stroke: var(--warning); }
   .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .ring-center strong { font-size: 27px; line-height: 1.05; }
   .ring-center span { font-size: 10.5px; color: var(--muted); }
+  .ring-center em { font-size: 11px; font-style: normal; margin-top: 2px; color: var(--muted); }
+  .ring-center em.is-over { color: var(--warning); font-weight: 700; }
   .ring-hint { text-align: center; font-size: 12px; color: var(--muted); }
 
   .rhythm { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
@@ -367,6 +370,7 @@ let planFilter = 'week';
 let reviewWeekStart = null;
 let reviewDraft = null;
 let lastView = null;
+let lastTimerTaskId = '';
 
 function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 function str(v) { return v == null ? '' : String(v).trim(); }
@@ -503,6 +507,26 @@ function saveNow() {
   catch (e) { toast('保存失败：浏览器存储空间可能已满'); }
 }
 
+// 把计时状态广播给壳层悬浮条：暂停后仍带 taskId，便于一键继续。
+function broadcastTimer() {
+  if (window.parent === window) return;
+  const payload = { active: false, taskId: null, title: '', workedSeconds: 0, startedAt: null };
+  const id = state && state.timer ? state.timer.taskId : lastTimerTaskId;
+  const task = id ? findTask(id) : null;
+  if (task) {
+    payload.taskId = task.id;
+    payload.title = task.title;
+    payload.workedSeconds = taskWorkedSeconds(task);
+    if (state && state.timer && state.timer.taskId === task.id) {
+      payload.active = true;
+      payload.startedAt = state.timer.startedAt;
+    }
+  }
+  try {
+    window.parent.postMessage({ source: 'study-desk', type: 'timer-state', payload }, location.origin);
+  } catch (e) {}
+}
+
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -622,6 +646,8 @@ function cleanupCheckin(date) {
 }
 function minutesOn(date) { const c = getCheckin(date); return c ? c.minutes : 0; }
 function dailyTarget() { return Math.max(1, Math.round(state.profile.weeklyMinutesTarget / 7)); }
+// 今日进度环的分母：当天任务的预计时长之和（创建/编辑任务时填写）。
+function dailyPlannedMinutes() { return todayTaskList().reduce((sum, t) => sum + clamp(num(t.estimate, 0), 0, 1440), 0); }
 function streakDays() {
   const set = new Set(state.checkins.filter(c => c.minutes > 0).map(c => c.date));
   let cursor = today();
@@ -718,6 +744,7 @@ function startTimer(task) {
   if (state.timer && state.timer.taskId === task.id) return;
   if (state.timer) pauseTimer(true);
   state.timer = { taskId: task.id, startedAt: Date.now() };
+  lastTimerTaskId = task.id;
   save(); render(); toast('开始计时：' + task.title);
 }
 function finishTask(task) {
@@ -780,11 +807,15 @@ function openDeletePhaseTasks(phaseId) {
 
 /* ========== 手写图表 ========== */
 function ringSvg(minutes, target) {
-  const r = 60, c = 2 * Math.PI * r, pct = clamp(minutes / target, 0, 1);
+  const r = 60, c = 2 * Math.PI * r;
+  const pct = target > 0 ? minutes / target : 0;
+  const visual = clamp(pct, 0, 1);
+  const over = pct > 1;
   return '<div class="ring-wrap"><svg class="ring" viewBox="0 0 154 154" role="img" aria-label="今日目标完成 ' + Math.round(pct * 100) + '%">' +
     '<circle class="ring-track" cx="77" cy="77" r="' + r + '"/>' +
-    '<circle class="ring-fill" cx="77" cy="77" r="' + r + '" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - pct)).toFixed(1) + '" transform="rotate(-90 77 77)"/>' +
-    '</svg><div class="ring-center"><strong>' + minutes + '</strong><span>/ ' + target + ' 分钟</span></div></div>';
+    '<circle class="ring-fill' + (over ? ' is-over' : '') + '" cx="77" cy="77" r="' + r + '" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - visual)).toFixed(1) + '" transform="rotate(-90 77 77)"/>' +
+    '</svg><div class="ring-center"><strong>' + minutes + '</strong><span>/ ' + target + ' 分钟</span>' +
+    (target > 0 ? '<em class="' + (over ? 'is-over' : '') + '">' + Math.round(pct * 100) + '%</em>' : '') + '</div></div>';
 }
 function rhythmHtml(ws) {
   const target = dailyTarget(), t = today();
@@ -948,7 +979,7 @@ function quickAddForm(kind) {
 function viewToday() {
   const t = today(), ws = mondayOf(t), target = state.profile.weeklyMinutesTarget;
   const c = getCheckin(t), minutes = c ? c.minutes : 0;
-  const wk = weekStats(ws), daily = dailyTarget(), streak = streakDays();
+  const wk = weekStats(ws), daily = dailyPlannedMinutes(), streak = streakDays();
   const phase = nextPhaseDeadline(), left = phase ? diffDays(t, phase.endDate) : null;
   const tasks = todayTaskList();
   const pending = tasks.filter(x => x.status === 'todo');
@@ -968,8 +999,8 @@ function viewToday() {
       statCard('距阶段截止', left == null ? '—' : String(left), left == null ? '' : '天', phase ? phase.title : '还没有设置阶段') +
     '</div>' +
     '<div class="grid-2">' +
-      '<article class="card"><div class="card-head"><div><div class="card-title">今日目标</div><div class="card-sub">本周目标均摊到每天</div></div><span class="pill">' + wk.checkinDays + '/7 天</span></div>' +
-        ringSvg(minutes, daily) + '<p class="ring-hint">' + (minutes >= daily ? '今日目标已完成，继续保持' : '还差 ' + fmtMinutes(daily - minutes)) + '</p></article>' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">今日目标</div><div class="card-sub">今日任务预计时长 · 打卡实际用时</div></div><span class="pill">' + tasks.length + ' 项任务</span></div>' +
+        ringSvg(minutes, daily) + '<p class="ring-hint">' + (!daily ? '今天还没有设置预计时长的任务' : minutes > daily ? '超出预计 ' + fmtMinutes(minutes - daily) + '，可以按暂停结束今天的学习' : minutes === daily ? '正好完成今日预计时长' : '还差 ' + fmtMinutes(daily - minutes)) + '</p></article>' +
       '<article class="card"><div class="card-head"><div><div class="card-title">本周节奏</div><div class="card-sub">' + shortDate(ws) + ' ~ ' + shortDate(addDays(ws, 6)) + ' · ' + fmtHours(wk.minutes) + ' / ' + fmtHours(target) + '</div></div></div>' +
         rhythmHtml(ws) + (wk.checkinDays ? '' : '<p class="hint" style="margin-top:12px">本周还没有打卡记录。</p>') + '</article>' +
     '</div>' +
@@ -1239,9 +1270,9 @@ function viewSettings() {
           '<button type="button" class="seg-btn ' + (p.theme === 'light' ? 'is-active' : '') + '" data-action="set-theme" data-id="light">亮色</button>' +
           '<button type="button" class="seg-btn ' + (p.theme === 'dark' ? 'is-active' : '') + '" data-action="set-theme" data-id="dark">暗色</button>' +
         '</div></article>' +
-      '<article class="card"><div class="card-head"><div><div class="card-title">学习目标节奏</div><div class="card-sub">均摊到每天的每日目标</div></div></div>' +
+      '<article class="card"><div class="card-head"><div><div class="card-title">学习目标节奏</div><div class="card-sub">本周节奏参考 · 按周目标均摊到每天</div></div></div>' +
         '<label class="field"><span>每周目标时长</span><div class="inline-input"><input id="weekly-target" type="number" min="0.5" max="100" step="0.5" value="' + (p.weeklyMinutesTarget / 60).toFixed(1) + '" aria-label="每周目标时长（小时）"><span class="hint">小时 / 周</span></div></label>' +
-        '<p class="hint" style="margin-top:8px">当前每日目标约 ' + fmtMinutes(dailyTarget()) + '。</p></article>' +
+        '<p class="hint" style="margin-top:8px">仅用于「本周节奏」柱状图（约 ' + fmtMinutes(dailyTarget()) + '/天）；「今日目标」进度环按当天任务预计时长计算。</p></article>' +
     '</div>' +
     '<article class="card"><div class="card-head"><div><div class="card-title">关于</div></div></div>' +
       '<p class="muted" style="font-size:12px">学习工作台 v1：纯静态、零后端、零网络请求。没有账号、同步和提醒；断网（安装 PWA 后）仍可打卡与查看计划。清浏览器数据会丢失记录，请定期导出 JSON。</p></article>' +
@@ -1404,6 +1435,7 @@ function render(opts) {
     : viewName === 'settings' ? viewSettings()
     : viewToday());
   window.scrollTo(0, (opts.scrollTop || changed) ? 0 : scroll);
+  broadcastTimer();
 }
 
 /* ========== 导入导出 ========== */
@@ -1742,6 +1774,19 @@ setInterval(() => {
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 window.addEventListener('storage', e => { if (e.key === 'toolbox.theme') applyTheme(); });
+// 壳层悬浮计时条：接收暂停 / 继续请求，复用工作台自身的结算逻辑。
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || e.source !== window.parent) return;
+  const data = e.data;
+  if (!data || data.source !== 'toolbox-shell' || !state) return;
+  if (data.type === 'timer-pause') {
+    if (pauseTimer()) render();
+  } else if (data.type === 'timer-resume') {
+    const id = (data.payload && data.payload.taskId) || lastTimerTaskId;
+    const task = findTask(id);
+    if (task) startTimer(task);
+  }
+});
 if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').addEventListener) {
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
     if (!state || state.profile.theme === 'auto') applyTheme();
