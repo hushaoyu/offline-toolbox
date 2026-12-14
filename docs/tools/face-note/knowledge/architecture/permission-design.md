@@ -82,6 +82,46 @@ router.beforeEach(async (to) => {
 });
 ```
 
+<svg viewBox="0 0 720 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="路由守卫权限判断流程图" style="width:100%;max-width:720px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="pdGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="170" y="20" width="220" height="36" rx="18" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="280" y="43" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">路由跳转触发 beforeEach</text>
+  <line x1="280" y1="56" x2="280" y2="92" stroke="#666" stroke-width="1.5" marker-end="url(#pdGray)"/>
+  <rect x="190" y="96" width="180" height="48" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="280" y="125" text-anchor="middle" font-size="13" fill="#3a4a63">已登录？（有 token）</text>
+  <text x="412" y="112" font-size="12" fill="#555">否</text>
+  <line x1="370" y1="120" x2="491" y2="120" stroke="#666" stroke-width="1.5" marker-end="url(#pdGray)"/>
+  <rect x="495" y="102" width="130" height="36" rx="16" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="560" y="125" text-anchor="middle" font-size="12" fill="#c9302c">重定向 /login</text>
+  <text x="288" y="172" font-size="12" fill="#555">是</text>
+  <line x1="280" y1="144" x2="280" y2="188" stroke="#666" stroke-width="1.5" marker-end="url(#pdGray)"/>
+  <rect x="190" y="192" width="180" height="48" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="280" y="221" text-anchor="middle" font-size="13" fill="#3a4a63">用户信息已加载？</text>
+  <text x="408" y="208" font-size="12" fill="#555">否</text>
+  <line x1="370" y1="216" x2="461" y2="216" stroke="#666" stroke-width="1.5" marker-end="url(#pdGray)"/>
+  <rect x="465" y="190" width="190" height="52" rx="8" fill="#fff4e5" stroke="#f0ad4e" stroke-width="2"/>
+  <text x="560" y="211" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">await 获取用户信息</text>
+  <text x="560" y="231" text-anchor="middle" font-size="11" fill="#8a6d3b">loadUserAndRoutes()</text>
+  <path d="M560 242 V266 H283" fill="none" stroke="#666" stroke-width="1.5"/>
+  <text x="289" y="258" font-size="12" fill="#555">是</text>
+  <line x1="280" y1="240" x2="280" y2="284" stroke="#666" stroke-width="1.5" marker-end="url(#pdGray)"/>
+  <rect x="190" y="288" width="180" height="48" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="280" y="317" text-anchor="middle" font-size="13" fill="#3a4a63">有该路由权限？</text>
+  <text x="288" y="362" font-size="12" fill="#555">是</text>
+  <line x1="280" y1="336" x2="280" y2="376" stroke="#666" stroke-width="1.5" marker-end="url(#pdGray)"/>
+  <rect x="215" y="380" width="130" height="36" rx="16" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="280" y="403" text-anchor="middle" font-size="12" fill="#2e7d32">next() 放行</text>
+  <text x="412" y="304" font-size="12" fill="#555">否</text>
+  <line x1="370" y1="312" x2="491" y2="312" stroke="#666" stroke-width="1.5" marker-end="url(#pdGray)"/>
+  <rect x="495" y="294" width="130" height="36" rx="16" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="560" y="317" text-anchor="middle" font-size="12" fill="#c9302c">重定向 403</text>
+  <text x="360" y="452" text-anchor="middle" font-size="12" fill="#555">判断顺序：先验登录（token），再确保用户信息已加载，最后校验目标路由权限——任一环节不通过立即重定向</text>
+</svg>
+
+**看图要点**：三个判断对应守卫代码里的三次短路——没 token 直接重定向 `/login` 并带上 `redirect` 参数；用户信息未加载时先 `await loadUserAndRoutes()` 补齐数据与动态路由，再汇入下一步判断（刷新后路由重建也走这条边）；前两关都通过才校验目标路由的 `meta.permission`，有权限则放行（Vue Router 4 中即 `return true`，旧版写法是 `next()`），无权限重定向 403。任一环节不通过都会立即 return，后续判断不再执行。
+
 不要在守卫里做过多同步阻塞操作；权限数据缓存到内存或 store。
 
 ## 三、按钮权限

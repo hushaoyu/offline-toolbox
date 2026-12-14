@@ -488,36 +488,73 @@ src/
 
 ### 5.2 生命周期流程图
 
-```
-Vue2                            Vue3
-─────────────────────────────────────────────────────
-beforeCreate                    ───┐
-    │                              │
-created                         ───┼── setup()
-    │                              │
-beforeMount                      ───┘
-    │                              │
-    ▼                              ▼
-onBeforeMount
-    │                              │
-mounted                           │
-    │                              ▼
-    ▼                         onMounted
-beforeUpdate                      │
-    │                              │
-updated                           │
-    │                              ▼
-    ▼                         onBeforeUpdate
-beforeDestroy                     │
-    │                              ▼
-destroyed                      onUpdated
-                                    │
-                                    ▼
-                              onBeforeUnmount
-                                    │
-                                    ▼
-                              onUnmounted
-```
+<svg viewBox="0 0 720 546" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Vue2 与 Vue3 生命周期对照时序图" style="width:100%;max-width:720px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="v2Gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+    <marker id="v2Dot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#999"/></marker>
+  </defs>
+  <rect x="135" y="20" width="150" height="36" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="210" y="43" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">Vue2</text>
+  <rect x="375" y="20" width="150" height="36" rx="8" fill="#fff4e5" stroke="#f0ad4e"/>
+  <text x="450" y="43" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">Vue3</text>
+  <line x1="210" y1="56" x2="210" y2="76" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <line x1="450" y1="56" x2="450" y2="103" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <rect x="135" y="80" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="210" y="99" text-anchor="middle" font-size="12" fill="#34495e">beforeCreate</text>
+  <rect x="375" y="107" width="150" height="30" rx="8" fill="#fff4e5" stroke="#f0ad4e" stroke-width="2"/>
+  <text x="450" y="126" text-anchor="middle" font-size="12" font-weight="bold" fill="#c77c11">setup()</text>
+  <text x="605" y="126" text-anchor="middle" font-size="11" fill="#c77c11">替代 beforeCreate / created</text>
+  <path d="M285 95 H330 V116 H371" fill="none" stroke="#999" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#v2Dot)"/>
+  <path d="M285 149 H330 V128 H371" fill="none" stroke="#999" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#v2Dot)"/>
+  <line x1="210" y1="110" x2="210" y2="130" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <rect x="135" y="134" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="210" y="153" text-anchor="middle" font-size="12" fill="#34495e">created</text>
+  <line x1="210" y1="164" x2="210" y2="184" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <rect x="135" y="188" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="210" y="207" text-anchor="middle" font-size="12" fill="#34495e">beforeMount</text>
+  <path d="M285 203 H371" fill="none" stroke="#999" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#v2Dot)"/>
+  <rect x="375" y="188" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="450" y="207" text-anchor="middle" font-size="12" fill="#34495e">onBeforeMount</text>
+  <line x1="210" y1="218" x2="210" y2="238" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <line x1="450" y1="218" x2="450" y2="238" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <rect x="135" y="242" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="210" y="261" text-anchor="middle" font-size="12" fill="#34495e">mounted</text>
+  <path d="M285 257 H371" fill="none" stroke="#999" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#v2Dot)"/>
+  <rect x="375" y="242" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="450" y="261" text-anchor="middle" font-size="12" fill="#34495e">onMounted</text>
+  <line x1="210" y1="272" x2="210" y2="292" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <line x1="450" y1="272" x2="450" y2="292" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <rect x="135" y="296" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="210" y="315" text-anchor="middle" font-size="12" fill="#34495e">beforeUpdate</text>
+  <path d="M285 311 H371" fill="none" stroke="#999" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#v2Dot)"/>
+  <rect x="375" y="296" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="450" y="315" text-anchor="middle" font-size="12" fill="#34495e">onBeforeUpdate</text>
+  <line x1="210" y1="326" x2="210" y2="346" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <line x1="450" y1="326" x2="450" y2="346" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <rect x="135" y="350" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="210" y="369" text-anchor="middle" font-size="12" fill="#34495e">updated</text>
+  <path d="M285 365 H371" fill="none" stroke="#999" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#v2Dot)"/>
+  <rect x="375" y="350" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="450" y="369" text-anchor="middle" font-size="12" fill="#34495e">onUpdated</text>
+  <line x1="210" y1="380" x2="210" y2="400" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <line x1="450" y1="380" x2="450" y2="400" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <rect x="135" y="404" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="210" y="423" text-anchor="middle" font-size="12" fill="#34495e">beforeDestroy</text>
+  <path d="M285 419 H371" fill="none" stroke="#999" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#v2Dot)"/>
+  <rect x="375" y="404" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="450" y="423" text-anchor="middle" font-size="12" fill="#34495e">onBeforeUnmount</text>
+  <line x1="210" y1="434" x2="210" y2="454" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <line x1="450" y1="434" x2="450" y2="454" stroke="#666" stroke-width="1.5" marker-end="url(#v2Gray)"/>
+  <rect x="135" y="458" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="210" y="477" text-anchor="middle" font-size="12" fill="#34495e">destroyed</text>
+  <path d="M285 473 H371" fill="none" stroke="#999" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#v2Dot)"/>
+  <rect x="375" y="458" width="150" height="30" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="450" y="477" text-anchor="middle" font-size="12" fill="#34495e">onUnmounted</text>
+  <text x="360" y="510" text-anchor="middle" font-size="12" fill="#777">Vue2 的 beforeCreate / created 在 Vue3 中合并为 setup()</text>
+  <text x="360" y="528" text-anchor="middle" font-size="12" fill="#777">beforeDestroy / destroyed 更名为 onBeforeUnmount / onUnmounted</text>
+</svg>
+
+**看图要点**：左列 Vue2、右列 Vue3 均按执行顺序自上而下，灰色虚线是两列的对应关系——`beforeCreate` 与 `created` 在 Vue3 中合并进 `setup()`（橙色高亮），创建期逻辑从此集中在组合函数入口；其余钩子只是加 `on` 前缀改名，其中 `beforeDestroy / destroyed` 对应 `onBeforeUnmount / onUnmounted`，是最容易答错的一组命名。`activated`、`errorCaptured` 等钩子的变化规律相同，完整清单见 5.1 对照表。
 
 ---
 
@@ -818,3 +855,4 @@ npx vue-codemod
 
 > **更新日志**
 > - 2026-07-01: 从基础版升级为深度对比版本，增加响应式原理、性能优化、迁移指南和面试问答
+> - 2026-12-14: 生命周期对照（5.2）升级为内嵌 SVG 左右两列时序图，橙色高亮 setup() 合并 beforeCreate/created 的差异

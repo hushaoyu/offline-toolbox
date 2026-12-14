@@ -229,26 +229,48 @@ Vue 的上手成本低：模板接近 HTML，指令直观，新人一天就能�
 
 ### 5.3 选型决策流程图
 
-```text
-开始选型
-├── 团队是否已深度绑定某框架？
-│   ├── 是 → 沿用现有技术栈（迁移成本 > 收益）
-│   └── 否 → 继续判断
-├── 项目类型是什么？
-│   ├── 中后台 / 表单密集 / 交付周期短
-│   │   └── Vue：模板低门槛 + 官方全家桶 + 成熟 UI 库
-│   ├── 内容站 / SEO / 全栈一体
-│   │   └── Next.js（React）或 Nuxt（Vue），看团队语言偏好
-│   ├── 跨端（小程序 / App / 桌面）
-│   │   ├── 多端统一、海外生态 → React Native / Expo（React）
-│   │   └── 国内小程序为主 → uni-app（Vue）配套更成熟
-│   └── 重交互 / 复杂状态 / 自建设计系统
-│       └── React：JSX 表达力 + 生态与人才池
-├── 招聘与长期维护压力如何？
-│   ├── 一线大厂 / 海外岗位多 → React 简历匹配度高
-│   └── 中小团队 / 快速交付 → Vue 上手快、人力成本低
-└── 结论：没有最优框架，只有最契合约束的框架
-```
+<svg viewBox="0 0 720 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="框架选型决策树流程图" style="width:100%;max-width:720px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="vrGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="290" y="18" width="140" height="32" rx="16" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="360" y="38" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">开始选型</text>
+  <line x1="360" y1="50" x2="360" y2="86" stroke="#666" stroke-width="1.5" marker-end="url(#vrGray)"/>
+  <rect x="262" y="90" width="196" height="44" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="360" y="118" text-anchor="middle" font-size="13" fill="#3a4a63">团队已深度绑定某框架？</text>
+  <text x="478" y="104" text-anchor="middle" font-size="12" fill="#555">是</text>
+  <line x1="458" y1="112" x2="516" y2="112" stroke="#666" stroke-width="1.5" marker-end="url(#vrGray)"/>
+  <rect x="520" y="88" width="160" height="48" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="600" y="108" text-anchor="middle" font-size="12" font-weight="bold" fill="#555">沿用现有技术栈</text>
+  <text x="600" y="126" text-anchor="middle" font-size="11" fill="#777">迁移成本 &gt; 收益</text>
+  <text x="374" y="154" text-anchor="middle" font-size="12" fill="#555">否</text>
+  <line x1="360" y1="134" x2="360" y2="168" stroke="#666" stroke-width="1.5" marker-end="url(#vrGray)"/>
+  <rect x="252" y="172" width="216" height="44" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="360" y="200" text-anchor="middle" font-size="13" fill="#3a4a63">项目类型是什么？</text>
+  <path d="M252 194 H110 V360" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#vrGray)"/>
+  <text x="181" y="186" text-anchor="middle" font-size="11" fill="#555">中后台 / 表单 / 交付快</text>
+  <path d="M468 194 H610 V360" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#vrGray)"/>
+  <text x="539" y="186" text-anchor="middle" font-size="11" fill="#555">重交互 / 复杂状态</text>
+  <text x="418" y="240" text-anchor="middle" font-size="11" fill="#555">内容站 / 跨端两可</text>
+  <line x1="360" y1="216" x2="360" y2="252" stroke="#666" stroke-width="1.5" marker-end="url(#vrGray)"/>
+  <rect x="252" y="256" width="216" height="44" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="360" y="284" text-anchor="middle" font-size="13" fill="#3a4a63">招聘与长期维护压力？</text>
+  <path d="M252 278 H170 V360" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#vrGray)"/>
+  <text x="200" y="270" text-anchor="middle" font-size="11" fill="#555">中小团队 / 快速交付</text>
+  <path d="M468 278 H550 V360" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#vrGray)"/>
+  <text x="509" y="270" text-anchor="middle" font-size="11" fill="#555">大厂 / 海外</text>
+  <rect x="55" y="364" width="150" height="60" rx="8" fill="#e9f7ec" stroke="#4caf50"/>
+  <text x="130" y="384" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">Vue 优先</text>
+  <text x="130" y="402" text-anchor="middle" font-size="11" fill="#33691e">模板低门槛 · UI 库成熟</text>
+  <text x="130" y="418" text-anchor="middle" font-size="11" fill="#33691e">官方全家桶 · uni-app</text>
+  <rect x="515" y="364" width="150" height="60" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="590" y="384" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">React 优先</text>
+  <text x="590" y="402" text-anchor="middle" font-size="11" fill="#5a7fb5">JSX 表达力 · 生态大</text>
+  <text x="590" y="418" text-anchor="middle" font-size="11" fill="#5a7fb5">跨端 RN · 人才池广</text>
+  <text x="360" y="446" text-anchor="middle" font-size="12" fill="#555">结论：没有最优框架，只有最契合约束的框架</text>
+</svg>
+
+**看图要点**：决策顺序是「先约束、后技术」——第一层看团队绑定：已深度绑定某框架时迁移成本通常高于切换收益，直接沿用现有栈；第二层看项目类型：中后台 / 表单密集 / 交付快偏 Vue，重交互 / 复杂状态 / 自建设计系统偏 React；内容站 / 跨端这类两可的情形落到第三层招聘与维护压力——大厂与海外岗位看 React 的简历匹配度和人才池，中小团队与快速交付看 Vue 的上手成本。
 
 ### 5.4 读图要点
 

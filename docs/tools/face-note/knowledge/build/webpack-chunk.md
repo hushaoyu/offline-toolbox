@@ -98,6 +98,37 @@
 // 4. 生成最终的 bundle 文件
 ```
 
+<svg viewBox="0 0 840 140" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Webpack Chunk 构建与加载流程图" style="width:100%;max-width:840px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="wcGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="44" y="42" width="96" height="36" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="92" y="65" text-anchor="middle" font-size="13" fill="#555">入口 entry</text>
+  <line x1="140" y1="60" x2="166" y2="60" stroke="#666" stroke-width="2" marker-end="url(#wcGray)"/>
+  <rect x="170" y="22" width="115" height="76" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="227" y="44" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">递归编译模块</text>
+  <text x="227" y="62" text-anchor="middle" font-size="11" fill="#5a7fb5">import/require</text>
+  <text x="227" y="80" text-anchor="middle" font-size="11" fill="#5a7fb5">递归收集依赖</text>
+  <line x1="285" y1="60" x2="311" y2="60" stroke="#666" stroke-width="2" marker-end="url(#wcGray)"/>
+  <rect x="315" y="18" width="150" height="84" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="390" y="40" text-anchor="middle" font-size="13" font-weight="bold" fill="#3a4a63">按规则分组 Chunk</text>
+  <text x="390" y="58" text-anchor="middle" font-size="11" fill="#3a4a63">入口 chunk</text>
+  <text x="390" y="76" text-anchor="middle" font-size="11" fill="#3a4a63">异步 chunk</text>
+  <text x="390" y="94" text-anchor="middle" font-size="11" fill="#3a4a63">公共 chunk</text>
+  <line x1="465" y1="60" x2="491" y2="60" stroke="#666" stroke-width="2" marker-end="url(#wcGray)"/>
+  <rect x="495" y="32" width="140" height="56" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="565" y="54" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">输出 bundle 文件</text>
+  <text x="565" y="74" text-anchor="middle" font-size="11" fill="#5a7fb5">contenthash 命名</text>
+  <line x1="635" y1="60" x2="661" y2="60" stroke="#666" stroke-width="2" marker-end="url(#wcGray)"/>
+  <rect x="665" y="22" width="130" height="76" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="730" y="44" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">浏览器按需加载</text>
+  <text x="730" y="64" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">+ 持久化缓存</text>
+  <text x="730" y="82" text-anchor="middle" font-size="11" fill="#33691e">命中缓存不再下载</text>
+  <text x="420" y="126" text-anchor="middle" font-size="12" fill="#555">构建期：递归编译 → 按规则分组 → 输出带 contenthash 的 bundle；运行期按需加载，命中缓存不重复下载</text>
+</svg>
+
+**看图要点**：前四步发生在构建期——Webpack 从 entry 出发沿 `import/require` 递归编译出依赖树，再按引用关系把模块分入入口 / 异步 / 公共三类 Chunk，输出带 `contenthash` 的 bundle 文件；最后一步在运行期，浏览器按需加载对应 Chunk，`contenthash` 不变即命中持久化缓存。这也是 `runtimeChunk` 单独提取的原因：runtime 每次构建都可能变化，混入业务 Chunk 会破坏其余文件的缓存。
+
 ### 2.3 Chunk 优化目标
 
 ```javascript
@@ -965,4 +996,5 @@ Chunk 体系架构
 
 > **更新日志**
 > - 2026-07-01: 从基础版升级为深度解析版本，增加 Chunk 类型、SplitChunks 原理、动态导入、缓存策略和面试问答
+> - 2026-12-14: 2.2 节新增 Chunk 构建与加载流程 SVG 流程图
 

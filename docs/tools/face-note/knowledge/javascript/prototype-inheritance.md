@@ -77,6 +77,35 @@ console.log(child.shared);    // 'shadowed' — 在自身创建新属性，屏�
 console.log(parent.shared);   // 'from parent' — 原型不受影响
 ```
 
+<svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="原型链属性查找流程图" style="width:100%;max-width:720px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="piGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="280" y="20" width="160" height="32" rx="16" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="360" y="41" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">访问 obj.x</text>
+  <line x1="360" y1="52" x2="360" y2="76" stroke="#666" stroke-width="1.5" marker-end="url(#piGray)"/>
+  <rect x="270" y="80" width="180" height="44" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="360" y="107" text-anchor="middle" font-size="13" fill="#3a4a63">自身属性有 x？</text>
+  <text x="460" y="96" font-size="12" fill="#555">是</text>
+  <line x1="450" y1="102" x2="516" y2="102" stroke="#666" stroke-width="1.5" marker-end="url(#piGray)"/>
+  <rect x="520" y="86" width="110" height="32" rx="16" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="575" y="107" text-anchor="middle" font-size="12" font-weight="bold" fill="#2e7d32">返回 x 的值</text>
+  <text x="368" y="142" font-size="12" fill="#555">否</text>
+  <line x1="360" y1="124" x2="360" y2="148" stroke="#666" stroke-width="1.5" marker-end="url(#piGray)"/>
+  <rect x="270" y="152" width="180" height="44" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="360" y="179" text-anchor="middle" font-size="13" fill="#3a4a63">__proto__ 存在？</text>
+  <text x="262" y="168" text-anchor="end" font-size="12" fill="#555">是</text>
+  <path d="M270 174 H224 V102 H266" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#piGray)"/>
+  <text x="214" y="142" text-anchor="end" font-size="12" fill="#777">沿原型链向上</text>
+  <text x="368" y="214" font-size="12" fill="#555">否（已是 null）</text>
+  <line x1="360" y1="196" x2="360" y2="220" stroke="#666" stroke-width="1.5" marker-end="url(#piGray)"/>
+  <rect x="285" y="224" width="150" height="32" rx="16" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="360" y="245" text-anchor="middle" font-size="12" font-weight="bold" fill="#c9302c">返回 undefined</text>
+  <text x="360" y="286" text-anchor="middle" font-size="12" fill="#777">原型链越长，查找耗时越久 → 这就是为什么不能滥用长继承链</text>
+</svg>
+
+**看图要点**：查找是「先自身、再原型」的逐级回退：命中自身属性立即返回；未命中则沿 `__proto__` 走一遍回边，在每一级原型上重复同样的判断，直到 `Object.prototype` 的 `__proto__` 为 `null` 才返回 `undefined`。回边次数就是原型链深度——链越长单次查找越慢，这正是继承层级不宜过深的原因。
+
 **性能要点**：原型链查找深度每增加一级，就有一次隐式间接寻址（约 1-3 个 CPU 周期 vs 直接属性访问）。现代 V8 对热点查找路径会做 Inline Cache（IC）优化，使链式查找几乎零成本。深度超过 3 级的链可能触发 IC 回退为完整查找，导致性能下降约 5-10 倍。
 
 > **面试加分**：提到 V8 的 IC（Inline Cache）机制和 Monomorphism / Polymorphism 对原型链查找的影响，属于高分回答。

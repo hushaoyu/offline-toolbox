@@ -193,6 +193,48 @@ while (true) {
 }
 ```
 
+<svg viewBox="0 0 840 280" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="事件循环单次 tick 调度流程图" style="width:100%;max-width:840px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="elGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+    <marker id="elOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#f0ad4e"/></marker>
+  </defs>
+  <text x="420" y="32" text-anchor="middle" font-size="12" fill="#555">事件循环单次 tick 的调度流程（浏览器环境）</text>
+  <rect x="218" y="54" width="140" height="48" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="288" y="74" text-anchor="middle" font-size="13" font-weight="bold" fill="#3a4a63">宏任务队列</text>
+  <text x="288" y="93" text-anchor="middle" font-size="11" fill="#5a7fb5">setTimeout / I/O</text>
+  <rect x="386" y="54" width="140" height="48" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="456" y="74" text-anchor="middle" font-size="13" font-weight="bold" fill="#3a4a63">微任务队列</text>
+  <text x="456" y="93" text-anchor="middle" font-size="11" fill="#8a6d3b">Promise.then 等</text>
+  <line x1="288" y1="102" x2="288" y2="146" stroke="#666" stroke-width="1.5" marker-end="url(#elGray)"/>
+  <line x1="456" y1="102" x2="456" y2="146" stroke="#666" stroke-width="1.5" marker-end="url(#elGray)"/>
+  <rect x="56" y="158" width="132" height="40" rx="16" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="122" y="182" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">同步代码执行完毕</text>
+  <line x1="188" y1="178" x2="220" y2="178" stroke="#666" stroke-width="2" marker-end="url(#elGray)"/>
+  <rect x="220" y="150" width="136" height="56" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="288" y="172" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">执行一个宏任务</text>
+  <text x="288" y="192" text-anchor="middle" font-size="11" fill="#5a7fb5">每次仅取一个</text>
+  <line x1="356" y1="178" x2="388" y2="178" stroke="#666" stroke-width="2" marker-end="url(#elGray)"/>
+  <rect x="388" y="150" width="136" height="56" rx="8" fill="#fff4e5" stroke="#f0ad4e"/>
+  <text x="456" y="172" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">清空全部微任务</text>
+  <text x="456" y="192" text-anchor="middle" font-size="11" fill="#8a6d3b">一次全部执行</text>
+  <line x1="524" y1="178" x2="556" y2="178" stroke="#666" stroke-width="2" marker-end="url(#elGray)"/>
+  <rect x="556" y="150" width="108" height="56" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="610" y="172" text-anchor="middle" font-size="13" fill="#3a4a63">需要渲染？</text>
+  <text x="610" y="192" text-anchor="middle" font-size="11" fill="#7a8ba6">页面可见/rAF</text>
+  <text x="680" y="170" text-anchor="middle" font-size="11" fill="#555">是</text>
+  <line x1="664" y1="178" x2="696" y2="178" stroke="#666" stroke-width="2" marker-end="url(#elGray)"/>
+  <rect x="696" y="150" width="88" height="56" rx="8" fill="#e9f7ec" stroke="#4caf50"/>
+  <text x="740" y="172" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">渲染更新</text>
+  <text x="740" y="192" text-anchor="middle" font-size="11" fill="#33691e">输出画面</text>
+  <path d="M610 206 V240" fill="none" stroke="#666" stroke-width="1.5"/>
+  <text x="602" y="226" text-anchor="end" font-size="11" fill="#555">否</text>
+  <path d="M740 206 V240 H288 V206" fill="none" stroke="#f0ad4e" stroke-width="2" marker-end="url(#elOrange)"/>
+  <text x="514" y="233" text-anchor="middle" font-size="12" font-weight="bold" fill="#c77c11">回到取下一个宏任务</text>
+  <text x="420" y="262" text-anchor="middle" font-size="12" fill="#555">每轮 tick：1 个宏任务 → 清空全部微任务 → 渲染 → 进入下一轮</text>
+</svg>
+
+**看图要点**：每轮 tick 按「宏任务 ×1 → 微任务 ×N → 渲染」推进——`setTimeout` 回调入宏任务队列，每轮只取一个；`Promise.then` 回调入微任务队列，宏任务执行完后一次性全部清空（执行中新增的微任务也在本轮执行完）；之后按页面可见性 / rAF 判断是否渲染，渲染后沿橙色回边回到取下一个宏任务。图中将整段同步脚本视作首个宏任务，因此「取宏任务 → 清微任务」与上方伪代码「先清空微任务再取宏任务」只是描述粒度不同；这也正是 `Promise.then` 总先于 `setTimeout(fn, 0)` 执行的原因。
+
 ### 4.2 执行流程示例
 
 ```javascript

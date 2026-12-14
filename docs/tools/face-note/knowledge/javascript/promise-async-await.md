@@ -65,6 +65,33 @@ const p = new Promise((resolve, reject) => {
 });
 ```
 
+<svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Promise 状态机流转图" style="width:100%;max-width:720px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="paGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="270" y="20" width="180" height="52" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="360" y="41" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">pending（待定）</text>
+  <text x="360" y="60" text-anchor="middle" font-size="11" fill="#5a7fb5">起点 · 唯一可变状态</text>
+  <path d="M360 72 V88 H180 V112" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#paGray)"/>
+  <path d="M360 72 V88 H540 V112" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#paGray)"/>
+  <text x="360" y="104" text-anchor="middle" font-size="12" fill="#777">不可逆：状态一旦改变不再回退</text>
+  <text x="190" y="108" font-size="12" fill="#555">resolve()</text>
+  <text x="550" y="108" font-size="12" fill="#555">reject() / throw</text>
+  <rect x="90" y="116" width="180" height="56" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="180" y="140" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">fulfilled（已完成）</text>
+  <text x="180" y="160" text-anchor="middle" font-size="11" fill="#33691e">触发 .then 回调</text>
+  <rect x="450" y="116" width="180" height="56" rx="8" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="540" y="140" text-anchor="middle" font-size="13" font-weight="bold" fill="#c9302c">rejected（已拒绝）</text>
+  <text x="540" y="160" text-anchor="middle" font-size="11" fill="#a94442">触发 .catch 回调</text>
+  <path d="M180 172 V202 H320 V224" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#paGray)"/>
+  <path d="M540 172 V202 H400 V224" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#paGray)"/>
+  <rect x="280" y="228" width="160" height="32" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="360" y="249" text-anchor="middle" font-size="12" fill="#555">状态定格，不再变化</text>
+  <text x="360" y="286" text-anchor="middle" font-size="12" fill="#777">settled（已决）= fulfilled 或 rejected，.then 与 .catch 只会触发其一</text>
+</svg>
+
+**看图要点**：`pending` 是唯一还能「动」的状态，`resolve()` 与 `reject()/throw` 两条分支互斥、先到先得——这就是「状态不可逆」的图形化表达。状态一旦走到 fulfilled 或 rejected（合称 settled）即定格，之后无论再调用多少次 `resolve` / `reject` 都会被静默忽略，对应下方表格中「Fulfilled / Rejected → 任何操作 → 不变」两行。
+
 **状态转换规则**：
 
 | 当前状态 | 操作 | 结果状态 |

@@ -31,6 +31,53 @@
 // - JavaScript 执行：50-200ms
 ```
 
+<svg viewBox="0 0 840 432" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="输入 URL 到页面显示的完整流程图" style="width:100%;max-width:840px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="ulGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="290" y="18" width="140" height="44" rx="8" fill="none" stroke="#777" stroke-dasharray="4 3"/>
+  <text x="360" y="35" text-anchor="middle" font-size="11" fill="#777">浏览器缓存→系统缓存</text>
+  <text x="360" y="53" text-anchor="middle" font-size="11" fill="#777">hosts→DNS服务器</text>
+  <line x1="360" y1="62" x2="360" y2="146" stroke="#777" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ulGray)"/>
+  <rect x="202" y="150" width="84" height="64" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="244" y="177" text-anchor="middle" font-size="13" font-weight="bold" fill="#3a4a63">输入 URL</text>
+  <text x="244" y="198" text-anchor="middle" font-size="11" fill="#777">补全协议</text>
+  <line x1="286" y1="182" x2="318" y2="182" stroke="#666" stroke-width="2" marker-end="url(#ulGray)"/>
+  <rect x="318" y="150" width="84" height="64" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="360" y="177" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">DNS 解析</text>
+  <text x="360" y="198" text-anchor="middle" font-size="11" fill="#5a7fb5">域名→IP</text>
+  <line x1="402" y1="182" x2="434" y2="182" stroke="#666" stroke-width="2" marker-end="url(#ulGray)"/>
+  <rect x="434" y="150" width="84" height="64" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="476" y="177" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">TCP 握手</text>
+  <text x="476" y="198" text-anchor="middle" font-size="11" fill="#5a7fb5">可靠连接</text>
+  <line x1="518" y1="182" x2="550" y2="182" stroke="#666" stroke-width="2" marker-end="url(#ulGray)"/>
+  <rect x="550" y="150" width="88" height="64" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="594" y="177" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">HTTP 请求</text>
+  <text x="594" y="198" text-anchor="middle" font-size="11" fill="#5a7fb5">发送报文</text>
+  <path d="M638 182 H690 V256 H244 V280" fill="none" stroke="#666" stroke-width="2" marker-end="url(#ulGray)"/>
+  <text x="476" y="238" text-anchor="middle" font-size="11" fill="#777">SYN → SYN+ACK → ACK</text>
+  <rect x="196" y="280" width="92" height="64" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="244" y="307" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">服务器响应</text>
+  <text x="244" y="328" text-anchor="middle" font-size="11" fill="#5a7fb5">状态码 200</text>
+  <line x1="288" y1="312" x2="320" y2="312" stroke="#666" stroke-width="2" marker-end="url(#ulGray)"/>
+  <rect x="320" y="280" width="88" height="64" rx="8" fill="#fff4e5" stroke="#f0ad4e"/>
+  <text x="364" y="307" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">HTML 解析</text>
+  <text x="364" y="328" text-anchor="middle" font-size="11" fill="#8a6d3b">DOM/CSSOM</text>
+  <line x1="408" y1="312" x2="440" y2="312" stroke="#666" stroke-width="2" marker-end="url(#ulGray)"/>
+  <rect x="440" y="280" width="92" height="64" rx="8" fill="#fff4e5" stroke="#f0ad4e"/>
+  <text x="486" y="307" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">渲染流水线</text>
+  <text x="486" y="328" text-anchor="middle" font-size="11" fill="#8a6d3b">布局→合成</text>
+  <line x1="532" y1="312" x2="564" y2="312" stroke="#666" stroke-width="2" marker-end="url(#ulGray)"/>
+  <rect x="564" y="280" width="80" height="64" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="604" y="316" text-anchor="middle" font-size="13" font-weight="bold" fill="#555">页面显示</text>
+  <text x="244" y="372" text-anchor="middle" font-size="11" fill="#777">200 / 304 / 404</text>
+  <text x="364" y="372" text-anchor="middle" font-size="11" fill="#777">遇 script 暂停解析</text>
+  <text x="486" y="392" text-anchor="middle" font-size="11" fill="#777">Layout → Paint → Composite</text>
+  <text x="420" y="416" text-anchor="middle" font-size="12" fill="#555">看图记忆：上半程网络（拿到 HTML），下半程渲染（画出页面），分界线就是 HTML 解析</text>
+</svg>
+
+**看图要点**：主链按颜色分两段——蓝灰段是**网络阶段**（DNS 找 IP → TCP 建连 → HTTP 一来一回），橙色段是**渲染阶段**（解析出 DOM/CSSOM，再走布局/绘制/合成），两段的分界点就是 HTML 解析。DNS 节点上方的虚线框是逐级查缓存的过程（浏览器缓存 → 系统缓存/hosts → DNS 服务器），命中越早、耗时越短；下方灰字补充了三次握手序列、`<script>` 阻塞解析、状态码含义与渲染三步，都是这一问的高频追问点。
+
 ### 1.2 浏览器的处理流程
 
 ```javascript

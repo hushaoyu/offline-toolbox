@@ -106,27 +106,58 @@ function animate(element) {
 
 ### 2.2 渲染流水线可视化
 
+<svg viewBox="0 0 840 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="浏览器渲染流水线流程图" style="width:100%;max-width:840px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="arrGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#d9534f"/></marker>
+    <marker id="arrOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#f0ad4e"/></marker>
+    <marker id="arrGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#4caf50"/></marker>
+  </defs>
+  <rect x="160" y="18" width="180" height="64" rx="8" fill="#fdecec" stroke="#d9534f" stroke-dasharray="4 3"/>
+  <text x="250" y="38" text-anchor="middle" font-size="13" font-weight="bold" fill="#c9302c">改布局属性</text>
+  <text x="250" y="56" text-anchor="middle" font-size="11" fill="#a94442">width / height / display</text>
+  <text x="250" y="74" text-anchor="middle" font-size="11" fill="#a94442">走完全程：重排→重绘→合成</text>
+  <line x1="250" y1="82" x2="250" y2="146" stroke="#d9534f" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrRed)"/>
+  <rect x="368" y="18" width="180" height="64" rx="8" fill="#fff4e5" stroke="#f0ad4e" stroke-dasharray="4 3"/>
+  <text x="458" y="38" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">改视觉属性</text>
+  <text x="458" y="56" text-anchor="middle" font-size="11" fill="#8a6d3b">color / box-shadow</text>
+  <text x="458" y="74" text-anchor="middle" font-size="11" fill="#8a6d3b">跳过 Layout：重绘→合成</text>
+  <line x1="450" y1="82" x2="450" y2="146" stroke="#f0ad4e" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrOrange)"/>
+  <rect x="576" y="18" width="180" height="64" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-dasharray="4 3"/>
+  <text x="666" y="38" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">改合成属性</text>
+  <text x="666" y="56" text-anchor="middle" font-size="11" fill="#33691e">transform / opacity</text>
+  <text x="666" y="74" text-anchor="middle" font-size="11" fill="#33691e">跳过重排重绘：仅合成</text>
+  <line x1="650" y1="82" x2="650" y2="146" stroke="#4caf50" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrGreen)"/>
+  <rect x="20" y="150" width="120" height="60" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="80" y="175" text-anchor="middle" font-size="14" font-weight="bold" fill="#34495e">渲染树</text>
+  <text x="80" y="196" text-anchor="middle" font-size="11" fill="#5a7fb5">Render Tree</text>
+  <line x1="140" y1="180" x2="166" y2="180" stroke="#666" stroke-width="2" marker-end="url(#arrGray)"/>
+  <rect x="170" y="150" width="160" height="60" rx="8" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="250" y="175" text-anchor="middle" font-size="14" font-weight="bold" fill="#c9302c">① Layout 布局</text>
+  <text x="250" y="196" text-anchor="middle" font-size="11" fill="#a94442">重排 Reflow</text>
+  <line x1="330" y1="180" x2="356" y2="180" stroke="#666" stroke-width="2" marker-end="url(#arrGray)"/>
+  <rect x="360" y="150" width="160" height="60" rx="8" fill="#fff4e5" stroke="#f0ad4e" stroke-width="2"/>
+  <text x="440" y="175" text-anchor="middle" font-size="14" font-weight="bold" fill="#c77c11">② Paint 绘制</text>
+  <text x="440" y="196" text-anchor="middle" font-size="11" fill="#8a6d3b">重绘 Repaint</text>
+  <line x1="520" y1="180" x2="546" y2="180" stroke="#666" stroke-width="2" marker-end="url(#arrGray)"/>
+  <rect x="550" y="150" width="170" height="60" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="635" y="175" text-anchor="middle" font-size="14" font-weight="bold" fill="#2e7d32">③ Composite 合成</text>
+  <text x="635" y="196" text-anchor="middle" font-size="11" fill="#33691e">合成 Composite</text>
+  <line x1="720" y1="180" x2="746" y2="180" stroke="#666" stroke-width="2" marker-end="url(#arrGray)"/>
+  <rect x="750" y="152" width="70" height="56" rx="10" fill="#f5f5f5" stroke="#888"/>
+  <text x="785" y="184" text-anchor="middle" font-size="13" fill="#555">屏幕</text>
+  <text x="250" y="238" text-anchor="middle" font-size="12" font-weight="bold" fill="#d9534f">代价：最高</text>
+  <text x="440" y="238" text-anchor="middle" font-size="12" font-weight="bold" fill="#e38d1c">代价：中等</text>
+  <text x="635" y="238" text-anchor="middle" font-size="12" font-weight="bold" fill="#2e7d32">代价：最低</text>
+  <text x="250" y="258" text-anchor="middle" font-size="11" fill="#777">重新计算几何信息，可能波及整棵渲染树</text>
+  <text x="440" y="258" text-anchor="middle" font-size="11" fill="#777">重新生成绘制指令，不影响布局</text>
+  <text x="635" y="258" text-anchor="middle" font-size="11" fill="#777">GPU 合并图层，输出最终图像</text>
+  <text x="420" y="298" text-anchor="middle" font-size="12" fill="#555">关键规律：重排必定触发重绘和合成 · 重绘必定触发合成 · 合成独立完成，不触发重排和重绘</text>
+</svg>
+
+**看图要点**：三条虚线表示不同类型的修改在流水线中的「入口」——改布局属性从 ① 进入，走完全程；改视觉属性直接落到 ②，跳过重排；改合成属性只落到 ③，重排重绘全部跳过。这也是动画优化「用 `transform` 代替 `left/top`」的根本原因。
+
 ```javascript
-// 渲染流水线可视化：
-
-// HTML
-//   ↓ 解析
-// DOM Tree（文档对象模型）
-//   ↓
-// CSS（样式表）
-//   ↓ 解析
-// CSSOM Tree（CSS 对象模型）
-//   ↓ 合并
-// Render Tree（渲染树）
-//   ↓ 布局
-// Layout（几何信息计算）
-//   ↓ 绘制
-// Paint（像素绘制）
-//   ↓ 合成
-// Composite（图层合并）
-//   ↓
-// 屏幕显示
-
 // 时间线：
 // HTML 解析: 0-100ms
 // CSS 解析: 50-150ms（与 HTML 并行）
@@ -326,6 +357,53 @@ element.style.opacity = '0.5';                    // ✅ 只重绘（现代浏�
 // 修改 transform（合成属性）：
 // 合成
 ```
+
+<svg viewBox="0 0 840 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="重排重绘判断流程图" style="width:100%;max-width:840px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="dtGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="275" y="20" width="170" height="36" rx="18" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="360" y="43" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">修改一条 CSS 属性</text>
+  <path d="M360 56 V72 H190 V96" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <path d="M360 56 V72 H530 V96" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="115" y="100" width="150" height="48" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="190" y="129" text-anchor="middle" font-size="13" fill="#3a4a63">影响布局？</text>
+  <rect x="455" y="100" width="150" height="48" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="530" y="129" text-anchor="middle" font-size="13" fill="#3a4a63">是合成属性？</text>
+  <text x="202" y="180" font-size="12" fill="#555">是</text>
+  <line x1="190" y1="148" x2="190" y2="192" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="115" y="196" width="150" height="44" rx="8" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="190" y="223" text-anchor="middle" font-size="13" font-weight="bold" fill="#c9302c">Layout 重排</text>
+  <line x1="190" y1="240" x2="190" y2="258" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="115" y="262" width="150" height="44" rx="8" fill="#fff4e5" stroke="#f0ad4e" stroke-width="2"/>
+  <text x="190" y="289" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">Paint 重绘</text>
+  <line x1="190" y1="306" x2="190" y2="324" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="115" y="328" width="150" height="44" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="190" y="355" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">Composite 合成</text>
+  <line x1="190" y1="372" x2="190" y2="390" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="155" y="394" width="70" height="32" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="190" y="414" text-anchor="middle" font-size="12" fill="#555">屏幕</text>
+  <text x="542" y="180" font-size="12" fill="#555">否</text>
+  <line x1="530" y1="148" x2="530" y2="192" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="455" y="196" width="150" height="44" rx="8" fill="#fff4e5" stroke="#f0ad4e" stroke-width="2"/>
+  <text x="530" y="223" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">Paint 重绘</text>
+  <line x1="530" y1="240" x2="530" y2="258" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="455" y="262" width="150" height="44" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="530" y="289" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">Composite 合成</text>
+  <line x1="530" y1="306" x2="530" y2="324" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="495" y="328" width="70" height="32" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="530" y="348" text-anchor="middle" font-size="12" fill="#555">屏幕</text>
+  <text x="648" y="116" font-size="12" fill="#555">是</text>
+  <path d="M605 124 H703 V192" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="633" y="196" width="140" height="44" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="703" y="223" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">Composite 合成</text>
+  <line x1="703" y1="240" x2="703" y2="258" stroke="#666" stroke-width="1.5" marker-end="url(#dtGray)"/>
+  <rect x="668" y="262" width="70" height="32" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="703" y="282" text-anchor="middle" font-size="12" fill="#555">屏幕</text>
+  <text x="420" y="455" text-anchor="middle" font-size="12" fill="#555">判断顺序：先看是否影响布局，再看是否属于合成属性——决定走哪条路径、跳过哪些阶段</text>
+</svg>
+
+**看图要点**：这是面试中最常被追问的「判断链」——`width` 这类布局属性走最左最长路径（代价最高）；`color` 这类视觉属性在第一个判断就被分到中间路径；`transform` 这类合成属性直接走最短路径，重排重绘全部跳过。
 
 ---
 
@@ -561,6 +639,52 @@ element.style.top = '20px';       // 只触发一次重排
 // Chrome DevTools → Performance 面板
 // 录制后查看 Layout 事件的数量和耗时
 ```
+
+<svg viewBox="0 0 800 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="强制同步布局时序对比图" style="width:100%;max-width:800px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="thGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <text x="20" y="34" font-size="13" font-weight="bold" fill="#c9302c">读写交错（反例）</text>
+  <rect x="20" y="48" width="80" height="36" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="60" y="70" text-anchor="middle" font-size="12" fill="#3a4a63">写 left</text>
+  <line x1="102" y1="66" x2="128" y2="66" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="130" y="48" width="110" height="36" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="185" y="70" text-anchor="middle" font-size="12" fill="#3a4a63">读 offsetWidth</text>
+  <line x1="242" y1="66" x2="268" y2="66" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="270" y="48" width="110" height="36" rx="8" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="325" y="70" text-anchor="middle" font-size="12" font-weight="bold" fill="#c9302c">强制 Layout</text>
+  <line x1="382" y1="66" x2="408" y2="66" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="410" y="48" width="80" height="36" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="450" y="70" text-anchor="middle" font-size="12" fill="#3a4a63">写 top</text>
+  <line x1="492" y1="66" x2="518" y2="66" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="520" y="48" width="110" height="36" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="575" y="70" text-anchor="middle" font-size="12" fill="#3a4a63">读 offsetHeight</text>
+  <line x1="632" y1="66" x2="658" y2="66" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="660" y="48" width="110" height="36" rx="8" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="715" y="70" text-anchor="middle" font-size="12" font-weight="bold" fill="#c9302c">强制 Layout</text>
+  <text x="395" y="108" text-anchor="middle" font-size="12" fill="#777">读操作打断渲染队列，一帧内强制重排 N 次</text>
+  <text x="20" y="140" font-size="13" font-weight="bold" fill="#2e7d32">读写分离（正确）</text>
+  <rect x="20" y="154" width="110" height="36" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="75" y="177" text-anchor="middle" font-size="12" fill="#3a4a63">读 offsetWidth</text>
+  <line x1="132" y1="172" x2="158" y2="172" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="160" y="154" width="110" height="36" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="215" y="177" text-anchor="middle" font-size="12" fill="#3a4a63">读 offsetHeight</text>
+  <line x1="272" y1="172" x2="298" y2="172" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="300" y="154" width="80" height="36" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="340" y="177" text-anchor="middle" font-size="12" fill="#3a4a63">写 left</text>
+  <line x1="382" y1="172" x2="408" y2="172" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="410" y="154" width="80" height="36" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="450" y="177" text-anchor="middle" font-size="12" fill="#3a4a63">写 top</text>
+  <line x1="492" y1="172" x2="518" y2="172" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="520" y="154" width="110" height="36" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="575" y="177" text-anchor="middle" font-size="12" font-weight="bold" fill="#2e7d32">仅 1 次 Layout</text>
+  <line x1="632" y1="172" x2="658" y2="172" stroke="#666" stroke-width="1.5" marker-end="url(#thGray)"/>
+  <rect x="660" y="156" width="70" height="32" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="695" y="176" text-anchor="middle" font-size="12" fill="#555">屏幕</text>
+  <text x="375" y="214" text-anchor="middle" font-size="12" fill="#777">读操作集中在前面，写入进渲染队列，帧末统一只排一次</text>
+</svg>
+
+**看图要点**：同样是三次读写，差别只在**顺序**——读写交错时每次「读」都会清空渲染队列、当场强制重排；读写分离时写入全部进队列，帧末统一排一次。这就是 Chrome DevTools Performance 面板里看到的一帧多个 Layout 事件的来源。
 
 ### 7.3 requestAnimationFrame 优化
 
@@ -1055,4 +1179,5 @@ new VirtualList(container, items, 50);
 
 > **更新日志**
 > - 2026-07-01: 从基础版升级为深度解析版本，增加渲染流水线、重排原理、合成机制、强制同步布局、实战案例和面试问答
+> - 2026-12-14: 渲染流水线升级为内嵌 SVG 流程图，新增重排/重绘判断流程图（4.3）与读写分离时序对比图（7.2）
 

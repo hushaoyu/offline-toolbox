@@ -222,6 +222,56 @@ fetch('http://api.example.com/data', {
 // {"success": true}
 ```
 
+<svg viewBox="0 0 720 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="CORS 请求决策与预检流程图" style="width:100%;max-width:720px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="coGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="270" y="20" width="180" height="36" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="360" y="43" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">浏览器发起跨域请求</text>
+  <path d="M360 56 V78 H175 V100" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <path d="M360 56 V78 H525 V196" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <text x="267" y="70" text-anchor="middle" font-size="12" fill="#555">是</text>
+  <text x="445" y="70" text-anchor="middle" font-size="12" fill="#555">否</text>
+  <rect x="90" y="100" width="170" height="48" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="175" y="129" text-anchor="middle" font-size="13" fill="#3a4a63">满足简单请求三条件？</text>
+  <line x1="175" y1="148" x2="175" y2="196" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <text x="187" y="176" font-size="12" fill="#555">是</text>
+  <rect x="90" y="196" width="170" height="52" rx="8" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="175" y="219" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">直接发送实际请求</text>
+  <text x="175" y="238" text-anchor="middle" font-size="11" fill="#5a7fb5">自动携带 Origin 头</text>
+  <line x1="175" y1="248" x2="175" y2="292" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <rect x="440" y="196" width="170" height="52" rx="8" fill="#fff4e5" stroke="#f0ad4e"/>
+  <text x="525" y="219" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">发送 OPTIONS 预检</text>
+  <text x="525" y="238" text-anchor="middle" font-size="11" fill="#8a6d3b">询问允许的方法/头/来源</text>
+  <line x1="525" y1="248" x2="525" y2="292" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <rect x="440" y="292" width="170" height="56" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="525" y="315" text-anchor="middle" font-size="13" fill="#3a4a63">预检通过？</text>
+  <text x="525" y="336" text-anchor="middle" font-size="11" fill="#5a7fb5">校验允许的方法与头部</text>
+  <rect x="303" y="302" width="104" height="36" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="355" y="324" text-anchor="middle" font-size="12" fill="#3a4a63">发送实际请求</text>
+  <path d="M440 320 H407" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <path d="M303 320 H270" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <text x="421" y="310" text-anchor="middle" font-size="12" fill="#555">是</text>
+  <rect x="80" y="292" width="190" height="56" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="175" y="315" text-anchor="middle" font-size="13" fill="#3a4a63">响应头匹配校验？</text>
+  <text x="175" y="336" text-anchor="middle" font-size="11" fill="#5a7fb5">Access-Control-Allow-Origin</text>
+  <path d="M130 348 V400" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <path d="M215 348 V376 H266 V400" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <text x="142" y="368" font-size="12" fill="#555">是</text>
+  <text x="234" y="368" font-size="12" fill="#555">否</text>
+  <line x1="525" y1="348" x2="525" y2="400" stroke="#666" stroke-width="1.5" marker-end="url(#coGray)"/>
+  <text x="537" y="368" font-size="12" fill="#555">否</text>
+  <rect x="84" y="400" width="92" height="36" rx="16" fill="#e9f7ec" stroke="#4caf50"/>
+  <text x="130" y="423" text-anchor="middle" font-size="12" font-weight="bold" fill="#2e7d32">放行响应</text>
+  <rect x="206" y="400" width="120" height="36" rx="16" fill="#fdecec" stroke="#d9534f"/>
+  <text x="266" y="423" text-anchor="middle" font-size="12" font-weight="bold" fill="#c9302c">拦截响应并报错</text>
+  <rect x="443" y="400" width="164" height="36" rx="16" fill="#fdecec" stroke="#d9534f"/>
+  <text x="525" y="423" text-anchor="middle" font-size="12" font-weight="bold" fill="#c9302c">预检失败 · 控制台报错</text>
+  <text x="360" y="464" text-anchor="middle" font-size="12" fill="#555">核心规则：预检不过则实际请求不会发出；无论哪条路径，最终都由 Allow-Origin 校验决定放行或拦截</text>
+</svg>
+
+**看图要点**：判断链只有两层——先判断请求是否「简单」（方法、请求头、Content-Type 三条件须全部满足），再由服务器的 `Access-Control-Allow-Origin` 决定放行或拦截。复杂请求多出的关键是 OPTIONS 预检：预检不通过时实际请求根本不会发出，这正是 Network 面板里「只看到一条 OPTIONS 请求、控制台却报 CORS 错误」的原因；预检结果可用 `Access-Control-Max-Age` 缓存来减少重复探路。
+
 ### 4.2 预检请求的缓存
 
 ```javascript

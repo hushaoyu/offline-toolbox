@@ -259,6 +259,29 @@ setState / dispatch
 浏览器绘制 → useEffect 异步执行（被动副作用）
 ```
 
+<svg viewBox="0 0 840 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="React 渲染三阶段流程图" style="width:100%;max-width:840px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="rbGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="40" y="30" width="160" height="36" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="120" y="53" text-anchor="middle" font-size="13" fill="#555">setState / 触发更新</text>
+  <line x1="200" y1="48" x2="236" y2="48" stroke="#666" stroke-width="2" marker-end="url(#rbGray)"/>
+  <rect x="240" y="20" width="200" height="56" rx="8" fill="#fff4e5" stroke="#f0ad4e" stroke-width="2"/>
+  <text x="340" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#c77c11">Render 阶段 · 计算 Diff</text>
+  <text x="340" y="62" text-anchor="middle" font-size="11" fill="#8a6d3b">可中断</text>
+  <line x1="440" y1="48" x2="476" y2="48" stroke="#666" stroke-width="2" marker-end="url(#rbGray)"/>
+  <rect x="480" y="20" width="185" height="56" rx="8" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="572" y="42" text-anchor="middle" font-size="13" font-weight="bold" fill="#c9302c">Commit 阶段 · 操作 DOM</text>
+  <text x="572" y="62" text-anchor="middle" font-size="11" fill="#a94442">同步不可中断</text>
+  <line x1="665" y1="48" x2="701" y2="48" stroke="#666" stroke-width="2" marker-end="url(#rbGray)"/>
+  <rect x="705" y="30" width="95" height="36" rx="16" fill="#f5f5f5" stroke="#888"/>
+  <text x="752" y="53" text-anchor="middle" font-size="13" fill="#555">浏览器绘制</text>
+  <rect x="220" y="100" width="400" height="36" rx="8" fill="none" stroke="#999" stroke-dasharray="4 3"/>
+  <text x="420" y="123" text-anchor="middle" font-size="11" fill="#777">Render 可被高优先级更新打断重跑，Commit 一旦开始必须一气呵成</text>
+</svg>
+
+**看图要点**：颜色就是答题节奏——橙色 Render 阶段只做纯计算（执行组件函数、构建 workInProgress Fiber、打副作用标记），可被高优先级更新打断重跑；红色 Commit 阶段操作真实 DOM，必须同步一气呵成，否则用户会看到「删了一半」的中间状态。这也是「测量布局用 `useLayoutEffect`、订阅和请求用 `useEffect`」的时序根源：前者在 commit 的 layout 子阶段同步执行，后者等浏览器绘制完才异步调度。
+
 ### 4.2 render 阶段为什么必须纯
 
 这个阶段的工作可能被暂停、恢复、丢弃后重来：高优先级更新（输入、点击）会打断低优先级渲染；并发特性下 React 甚至会同时准备多份候选结果。因此 render 阶段只能做计算，不能有可观测的副作用。把请求、订阅、DOM 读写放进 render，会导致重复请求、内存泄漏或界面错乱。

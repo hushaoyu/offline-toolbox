@@ -86,6 +86,44 @@ function chooseCacheStrategy(resourceType) {
 }
 ```
 
+<svg viewBox="0 0 720 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="强缓存与协商缓存决策树" style="width:100%;max-width:720px;height:auto;font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+  <defs>
+    <marker id="hcGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/></marker>
+  </defs>
+  <rect x="285" y="16" width="150" height="32" rx="16" fill="#e8eef7" stroke="#5a7fb5"/>
+  <text x="360" y="37" text-anchor="middle" font-size="13" font-weight="bold" fill="#34495e">浏览器请求资源</text>
+  <line x1="360" y1="48" x2="360" y2="76" stroke="#666" stroke-width="1.5" marker-end="url(#hcGray)"/>
+  <rect x="260" y="76" width="200" height="52" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="360" y="97" text-anchor="middle" font-size="13" fill="#3a4a63">本地缓存存在且未过期？</text>
+  <text x="360" y="116" text-anchor="middle" font-size="11" fill="#5a7fb5">Cache-Control / Expires</text>
+  <text x="147" y="165" font-size="12" fill="#555">是</text>
+  <path d="M360 128 V146 H135 V176" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#hcGray)"/>
+  <rect x="30" y="176" width="210" height="56" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="135" y="199" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">使用本地缓存</text>
+  <text x="135" y="219" text-anchor="middle" font-size="11" fill="#33691e">200 (disk / memory cache)</text>
+  <text x="582" y="124" font-size="12" fill="#555">否</text>
+  <path d="M460 102 H570 V140" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#hcGray)"/>
+  <rect x="455" y="140" width="230" height="52" rx="8" fill="#eef2f7" stroke="#8a9bb0"/>
+  <text x="570" y="161" text-anchor="middle" font-size="13" fill="#3a4a63">发起协商缓存请求</text>
+  <text x="570" y="180" text-anchor="middle" font-size="11" fill="#5a7fb5">If-None-Match / If-Modified-Since</text>
+  <line x1="570" y1="192" x2="570" y2="224" stroke="#666" stroke-width="1.5" marker-end="url(#hcGray)"/>
+  <rect x="470" y="224" width="200" height="44" rx="10" fill="#f0f3f8" stroke="#7a8ba6"/>
+  <text x="570" y="251" text-anchor="middle" font-size="13" fill="#3a4a63">资源未变化？</text>
+  <text x="465" y="282" font-size="12" fill="#555">是</text>
+  <path d="M570 268 V288 H340 V310" fill="none" stroke="#666" stroke-width="1.5" marker-end="url(#hcGray)"/>
+  <rect x="240" y="310" width="200" height="56" rx="8" fill="#e9f7ec" stroke="#4caf50" stroke-width="2"/>
+  <text x="340" y="333" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">304 Not Modified</text>
+  <text x="340" y="353" text-anchor="middle" font-size="11" fill="#33691e">无响应体，使用本地缓存</text>
+  <text x="578" y="292" font-size="12" fill="#555">否</text>
+  <line x1="570" y1="268" x2="570" y2="310" stroke="#666" stroke-width="1.5" marker-end="url(#hcGray)"/>
+  <rect x="470" y="310" width="200" height="56" rx="8" fill="#fdecec" stroke="#d9534f" stroke-width="2"/>
+  <text x="570" y="333" text-anchor="middle" font-size="13" font-weight="bold" fill="#c9302c">200 + 新资源</text>
+  <text x="570" y="353" text-anchor="middle" font-size="11" fill="#a94442">新缓存策略，更新本地缓存</text>
+  <text x="360" y="398" text-anchor="middle" font-size="12" fill="#555">判断顺序：先查强缓存，未命中再走协商缓存——强缓存优先级高于协商缓存</text>
+</svg>
+
+**看图要点**：这是浏览器请求资源时的完整决策链——强缓存命中（`Cache-Control: max-age` / `Expires` 未过期）时**零请求**直接使用本地缓存；未命中才发起协商请求，服务器对比 `ETag` / `Last-Modified` 后返回 304（沿用本地缓存）或 200 + 新资源（更新本地缓存与缓存策略）。面试口诀：**强缓存优先，协商缓存兜底**。
+
 ---
 
 ## 三、强缓存：Cache-Control 与 Expires
