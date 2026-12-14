@@ -8,7 +8,7 @@
  *   - 缓存结构变更 / 不兼容升级  → v2.0.0（major +1）
  * 每次发布必须 bump VERSION，否则用户端不会提示更新。
  */
-const VERSION = 'v2.2.2';
+const VERSION = 'v2.2.3';
 const SHELL_CACHE = 'toolbox-shell-' + VERSION;
 const TOOL_PREFIX = 'toolbox-tool-';
 
@@ -120,6 +120,8 @@ self.addEventListener('fetch', (event) => {
   // 工具入口带版本 query 时，离线回退仍允许命中无 query 的已缓存入口。
   // registry.json 网络优先（在线时始终拿最新清单），失败或离线回退缓存。
   const isRegistry = url.pathname.endsWith('/registry.json');
+  // 文档内容（.md）网络优先：内容更新立即生效，离线回退缓存。
+  const isDoc = url.pathname.endsWith('.md');
   const matchRequest = () => {
     const options = isRegistry ? { cacheName } : undefined;
     return caches.match(request, options).then((hit) => {
@@ -156,6 +158,20 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (isRegistry) {
+    event.respondWith(
+      fetchRequest()
+        .then((response) => {
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const copy = response.clone();
+          caches.open(cacheName).then((cache) => cache.put(request, copy));
+          return response;
+        })
+        .catch(() => matchRequest())
+    );
+    return;
+  }
+
+  if (isDoc) {
     event.respondWith(
       fetchRequest()
         .then((response) => {
